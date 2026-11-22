@@ -1,0 +1,2 @@
+#!/usr/bin/env sh
+node frontend/node_modules/@commitlint/cli/cli.js --edit "$1"

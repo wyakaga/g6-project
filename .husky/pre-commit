@@ -1,0 +1,11 @@
+#!/usr/bin/env sh
+
+# 1. Frontend: lint-staged (eslint + tsc for staged files)
+node frontend/node_modules/lint-staged/bin/lint-staged.js --cwd frontend || exit 1
+
+# 2. Backend: pre-commit (ruff lint, ruff format, mypy)
+if [ -f "backend/.venv/Scripts/pre-commit.exe" ]; then
+  backend/.venv/Scripts/pre-commit.exe run || exit 1
+elif [ -f "backend/.venv/bin/pre-commit" ]; then
+  backend/.venv/bin/pre-commit run || exit 1
+fi

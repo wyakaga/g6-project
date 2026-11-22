@@ -1,0 +1,56 @@
+/* Ledger Lokality Design Tokens (design.md v2.0.0) */
+
+:root,
+[data-theme="dark"] {
+  --color-canvas: #111E19;
+  --color-surface: #18271F;
+  --color-surface-raised: #233D32;
+  --color-surface-subtle: #2C463A;
+  --color-border: #33513F;
+  --color-border-strong: #9CA69E;
+  --color-ink: #F2F5EF;
+  --color-text-secondary: #9CA69E;
+
+  --color-accent: #557A46;
+  --color-accent-text: #7DA26B;
+  --color-accent-fill: #7DA26B;
+
+  --color-rust: #C84B28;
+  --color-rust-text: #E06A45;
+  --color-rust-fill: #A93D20;
+
+  --color-amber: #C98A2C;
+  --color-amber-on-raised: #D89B3D;
+  --color-amber-text: #D89B3D;
+
+  --focus-ring: #C98A2C;
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+}
+
+[data-theme="light"] {
+  --color-canvas: #F4F6F1;
+  --color-surface: #EAEEE6;
+  --color-surface-raised: #FDFEFC;
+  --color-surface-subtle: #E2E7DE;
+  --color-border: #D7DED2;
+  --color-border-strong: #55645B;
+  --color-ink: #16241D;
+  --color-text-secondary: #55645B;
+
+  --color-accent: #557A46;
+  --color-accent-text: #3F6334;
+  --color-accent-fill: #557A46;
+
+  --color-rust: #C84B28;
+  --color-rust-text: #B8431F;
+  --color-rust-fill: #B8431F;
+
+  --color-amber: #C98A2C;
+  --color-amber-on-raised: #8A5A17;
+  --color-amber-text: #8A5A17;
+
+  --focus-ring: #C98A2C;
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+}

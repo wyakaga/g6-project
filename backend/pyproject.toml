@@ -1,0 +1,76 @@
+[project]
+name = "ledger-lokality-backend"
+version = "0.1.0"
+description = "Internal financial recap backend for PT Lokal Komoditi Indonesia"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.ruff]
+target-version = "py311"
+line-length = 88
+fix = false
+
+[tool.ruff.lint]
+select = [
+  "E",      # pycodestyle errors
+  "W",      # pycodestyle warnings
+  "F",      # Pyflakes
+  "I",      # isort
+  "N",      # pep8-naming
+  "UP",     # pyupgrade
+  "B",      # flake8-bugbear
+  "C4",     # flake8-comprehensions
+  "DTZ",    # flake8-datetimez
+  "ERA",    # eradicate (no dead code/comments)
+  "PIE",    # flake8-pie
+  "RUF",    # Ruff-specific rules
+  "S",      # flake8-bandit (security)
+  "SIM",    # flake8-simplify
+  "T20",    # flake8-print (no print())
+  "TID",    # flake8-tidy-imports
+  "TCH",    # flake8-type-checking
+  "ANN",    # flake8-annotations
+  "D",      # pydocstyle
+]
+ignore = [
+  "D100",   # Missing docstring in public module
+  "D104",   # Missing docstring in public package
+  "ANN401", # Dynamically typed expressions (typing.Any) are disallowed in `ANN401`
+  "RUF012", # Mutable class attributes in Pydantic models
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"app/api/**" = [
+  "B008",   # Do not perform function call in argument defaults (idiomatic FastAPI Depends/File/Query)
+]
+"tests/**" = [
+  "S101",   # Use of assert detected
+  "ANN",    # Relax annotations for test functions
+  "D",      # Relax docstrings in tests
+  "T201",   # print allowed in test debugging
+]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+ignore_missing_imports = true
+disallow_any_generics = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+disallow_untyped_decorators = true
+no_implicit_optional = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+warn_return_any = true
+no_implicit_reexport = true
+strict_equality = true
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+addopts = "-ra -q -p no:warnings"
+testpaths = ["tests"]
+pythonpath = ["."]

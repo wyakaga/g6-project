@@ -1,0 +1,6 @@
+export default {
+  "*.{ts,tsx}": [
+    "eslint --max-warnings 0 --no-warn-ignored",
+    () => "tsc --noEmit",
+  ],
+};

@@ -1,0 +1,87 @@
+@import "tailwindcss";
+@import "../design/tokens.css";
+
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+@theme {
+  --color-canvas: var(--color-canvas);
+  --color-surface: var(--color-surface);
+  --color-surface-raised: var(--color-surface-raised);
+  --color-surface-subtle: var(--color-surface-subtle);
+  --color-border: var(--color-border);
+  --color-border-strong: var(--color-border-strong);
+  --color-ink: var(--color-ink);
+  --color-text-secondary: var(--color-text-secondary);
+
+  --color-accent: var(--color-accent);
+  --color-accent-text: var(--color-accent-text);
+  --color-accent-fill: var(--color-accent-fill);
+
+  --color-rust: var(--color-rust);
+  --color-rust-text: var(--color-rust-text);
+  --color-rust-fill: var(--color-rust-fill);
+
+  --color-amber: var(--color-amber);
+  --color-amber-on-raised: var(--color-amber-on-raised);
+  --color-amber-text: var(--color-amber-text);
+
+  --font-display: var(--font-fraunces), "Fraunces", Georgia, serif;
+  --font-sans: var(--font-plus-jakarta), "Plus Jakarta Sans", system-ui, sans-serif;
+
+  --radius-card: 10px;
+  --radius-control: 4px;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Interactive cursor affordances per R-39 */
+  button,
+  a[href],
+  input[type="button"],
+  input[type="submit"],
+  input[type="reset"],
+  summary,
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  input:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
+  /* No monospace typeface anywhere in the product (design.md rule) */
+  code, kbd, samp, pre {
+    font-family: var(--font-sans) !important;
+  }
+
+  /* Focus ring conforming to design.md section 4.1 */
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.state-tick-reconciled {
+  border-left: 3px solid var(--color-accent);
+}
+
+.state-tick-pending {
+  border-left: 3px solid var(--color-amber);
+}
+
+.state-tick-selisih {
+  border-left: 3px solid var(--color-rust);
+}
