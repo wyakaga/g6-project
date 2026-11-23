@@ -75,6 +75,8 @@ pnpm-debug.log*
 
 # Database data
 postgres-data/
+backend/data/
+*.db
 
 # OS / Editor
 .DS_Store

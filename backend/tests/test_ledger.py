@@ -8,7 +8,6 @@ from app.ledger.invariants import (
     SaldoInvariantViolationError,
     check_saldo_invariant,
 )
-from app.ledger.models import Transaction
 from app.ledger.pnl import compute_pnl
 
 
@@ -34,51 +33,68 @@ def test_saldo_invariant_fails_invalid() -> None:
 
 
 def test_pnl_computation_excludes_internal_transfers_and_non_pnl() -> None:
-    """PnL must exclude internal transfers and non-PnL transactions."""
-    tx1 = Transaction(
-        account="BNI",
-        description="Penjualan Produk",
-        category="Bahan Baku",
-        debet=Decimal("1000.00"),
-        kredit=Decimal("0.00"),
-        saldo=Decimal("1000.00"),
-        is_pnl_item=True,
-        is_internal_transfer=False,
-    )
-    tx2 = Transaction(
-        account="BNI",
-        description="Transfer Antar Rekening",
-        category="Biaya-Operasional",
-        debet=Decimal("0.00"),
-        kredit=Decimal("500.00"),
-        saldo=Decimal("500.00"),
-        is_pnl_item=True,
-        is_internal_transfer=True,  # Excluded!
-    )
-    tx3 = Transaction(
-        account="BNI",
-        description="Prive Pemilik",
-        category="Biaya-Operasional",
-        debet=Decimal("0.00"),
-        kredit=Decimal("200.00"),
-        saldo=Decimal("300.00"),
-        is_pnl_item=False,  # Excluded!
-        is_internal_transfer=False,
-    )
-    tx4 = Transaction(
-        account="BNI",
-        description="Pembelian Bahan Baku",
-        category="Bahan Baku",
-        debet=Decimal("0.00"),
-        kredit=Decimal("400.00"),
-        saldo=Decimal("600.00"),
-        is_pnl_item=True,
-        is_internal_transfer=False,
-    )
+    """PnL excludes internal transfers and non-PnL groups."""
+    ledger = [
+        {
+            "id": "tx1",
+            "date": "2026-01-01",
+            "account": "BNI",
+            "direction": "in",
+            "amount": 1000,
+            "category": "Pendapatan Usaha (Penjualan Produk)",
+            "group": "revenue",
+            "description": "Penjualan Produk",
+            "category_source": "rules",
+            "confidence": 1.0,
+            "evidence_ids": [],
+            "bank_line_id": None,
+        },
+        {
+            "id": "tx2",
+            "date": "2026-01-02",
+            "account": "BNI",
+            "direction": "out",
+            "amount": 500,
+            "category": "Biaya-Operasional",
+            "group": "opex",
+            "description": "Biaya operasional",
+            "category_source": "rules",
+            "confidence": 1.0,
+            "evidence_ids": [],
+            "bank_line_id": None,
+        },
+        {
+            "id": "tx3",
+            "date": "2026-01-03",
+            "account": "BNI",
+            "direction": "out",
+            "amount": 300,
+            "category": "Transfer Antar Rekening",
+            "group": "transfer",
+            "description": "Transfer antar rekening",
+            "category_source": "rules",
+            "confidence": 1.0,
+            "evidence_ids": [],
+            "bank_line_id": None,
+        },
+        {
+            "id": "tx4",
+            "date": "2026-01-04",
+            "account": "BNI",
+            "direction": "out",
+            "amount": 200,
+            "category": "Pembelian Aset",
+            "group": "capex",
+            "description": "Pembelian aset",
+            "category_source": "rules",
+            "confidence": 1.0,
+            "evidence_ids": [],
+            "bank_line_id": None,
+        },
+    ]
 
-    metrics, source_ids = compute_pnl([tx1, tx2, tx3, tx4])
-    assert metrics["penjualan"] == Decimal("1000.00")
-    assert metrics["hpp"] == Decimal("400.00")
-    assert metrics["laba_kotor"] == Decimal("600.00")
-    assert metrics["laba_bersih"] == Decimal("600.00")
-    assert len(source_ids) == 2
+    metrics = compute_pnl(ledger)
+    assert metrics["revenue"] == 1000
+    assert metrics["opex"] == 500
+    assert metrics["net_profit"] == 500
+    assert metrics["outside_pnl"] == {"transfer": -300, "capex": -200}
