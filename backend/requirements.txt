@@ -12,8 +12,10 @@ pgvector>=0.3.0
 
 # Document Parsing & Files
 pymupdf>=1.24.0
+pypdf>=4.0.0
 openpyxl>=3.1.5
 python-multipart>=0.0.9
+openai>=1.0.0
 
 # Scheduling & Utilities
 apscheduler>=3.10.4
