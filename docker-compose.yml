@@ -34,9 +34,29 @@ services:
       - ENVIRONMENT=development
       - HOST=0.0.0.0
       - PORT=8000
+      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
+      - DEEPSEEK_BASE_URL=${DEEPSEEK_BASE_URL:-https://api.deepseek.com/v1}
+      - DEEPSEEK_MODEL=${DEEPSEEK_MODEL:-deepseek-v4.1-flash}
       - NETRA_API_KEY=${NETRA_API_KEY:-}
       - NETRA_BASE_URL=${NETRA_BASE_URL:-https://api.netraruntime.com/v1}
       - NETRA_MODEL=${NETRA_MODEL:-deepseek/deepseek-v4.1-flash}
+      - JEV_API_KEY=${JEV_API_KEY:-}
+      - JEV_MODEL=${JEV_MODEL:-jev-1.14.0}
+      - JEV_URL=${JEV_URL:-https://api.typesafe.ai/v1/systemone}
+      - CLEF_MODEL=${CLEF_MODEL:-}
+      - CLEF_API_KEY=${CLEF_API_KEY:-}
+      - CLEF_URL=${CLEF_URL:-}
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      - EMBED_MODEL=${EMBED_MODEL:-bge-m3}
+      - EMBED_DIM=${EMBED_DIM:-1024}
+      - PHOENIX_ENDPOINT=${PHOENIX_ENDPOINT:-}
+      - PHOENIX_PROJECT=${PHOENIX_PROJECT:-close-the-books}
+      - PHOENIX_USER=${PHOENIX_USER:-}
+      - PHOENIX_PASSWORD=${PHOENIX_PASSWORD:-}
+      - CTB_UI_PASSWORD=${CTB_UI_PASSWORD:-admin}
+      - CTB_AUTH_DISABLED=${CTB_AUTH_DISABLED:-0}
+      - CTB_CHAT_DAILY_TOKENS=${CTB_CHAT_DAILY_TOKENS:-100000}
+      - CTB_CHAT_WEEKLY_TOKENS=${CTB_CHAT_WEEKLY_TOKENS:-600000}
     volumes:
       - ./backend:/app
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
