@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy, FileText, Loader2, Paperclip, Send, Upload, X } from "lucide-react";
+import { formatRupiah } from "@/lib/format";
 
 interface ChatMessage {
   id: string;
   sender: "user" | "assistant";
   text?: string;
-  jsonData?: any;
+  jsonData?: Record<string, unknown> | null;
   fileName?: string;
   timestamp: string;
 }
@@ -17,7 +18,7 @@ export default function TanyaDataPage() {
   const [inputVal, setInputVal] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [inspectedData, setInspectedData] = useState<any>(null);
+  const [inspectedData, setInspectedData] = useState<Record<string, unknown> | null>(null);
   const [inspectedFileName, setInspectedFileName] = useState<string>("");
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -102,8 +103,8 @@ export default function TanyaDataPage() {
           throw new Error(errData.detail || `Server error: ${res.status}`);
         }
 
-        const result = await res.json();
-        const extractedJson = result.data || result;
+        const result = (await res.json()) as { data?: Record<string, unknown> };
+        const extractedJson = (result.data || result) as Record<string, unknown>;
 
         // Simpan data di panel pemeriksa kanan
         setInspectedData(extractedJson);
@@ -132,7 +133,7 @@ export default function TanyaDataPage() {
           throw new Error(`Chat API error: ${res.status}`);
         }
 
-        const data = await res.json();
+        const data = (await res.json()) as { answer?: string };
         const assistantMsg: ChatMessage = {
           id: `assistant-${Date.now()}`,
           sender: "assistant",
@@ -141,11 +142,12 @@ export default function TanyaDataPage() {
         };
         setMessages((prev) => [...prev, assistantMsg]);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const errorText = err instanceof Error ? err.message : "Terjadi kesalahan.";
       const errMsg: ChatMessage = {
         id: `err-${Date.now()}`,
         sender: "assistant",
-        text: `Error saat memproses: ${err.message || "Terjadi kesalahan."}`,
+        text: `Error saat memproses: ${errorText}`,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       };
       setMessages((prev) => [...prev, errMsg]);
@@ -211,7 +213,7 @@ export default function TanyaDataPage() {
                     <button
                       type="button"
                       onClick={() => {
-                        setInspectedData(msg.jsonData);
+                        setInspectedData(msg.jsonData ?? null);
                         if (msg.fileName) setInspectedFileName(msg.fileName);
                       }}
                       className="mt-1.5 text-[10.5px] text-accent hover:underline flex items-center gap-1 font-sans"
@@ -337,16 +339,22 @@ export default function TanyaDataPage() {
                 <div className="grid grid-cols-3 gap-3 p-3.5 bg-surface-subtle border border-border rounded-control text-xs">
                   <div>
                     <span className="text-text-secondary text-[11px]">Toko / Merchant</span>
-                    <p className="font-semibold text-ink mt-0.5">{inspectedData.Store || "-"}</p>
+                    <p className="font-semibold text-ink mt-0.5">
+                      {typeof inspectedData.Store === "string" ? inspectedData.Store : "-"}
+                    </p>
                   </div>
                   <div>
                     <span className="text-text-secondary text-[11px]">Tanggal</span>
-                    <p className="font-semibold text-ink mt-0.5">{inspectedData.Date || "-"}</p>
+                    <p className="font-semibold text-ink mt-0.5">
+                      {typeof inspectedData.Date === "string" ? inspectedData.Date : "-"}
+                    </p>
                   </div>
                   <div>
                     <span className="text-text-secondary text-[11px]">Total Transaksi</span>
                     <p className="font-semibold text-accent mt-0.5 font-mono">
-                      {inspectedData.Total ? `Rp${Number(inspectedData.Total).toLocaleString("id-ID")}` : "-"}
+                      {inspectedData.Total
+                        ? formatRupiah(inspectedData.Total as number | string)
+                        : "-"}
                     </p>
                   </div>
                 </div>
