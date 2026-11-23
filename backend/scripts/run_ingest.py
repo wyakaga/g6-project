@@ -56,6 +56,18 @@ parser.add_argument(
 )
 args = parser.parse_args()
 s = settings()
+
+
+def checkpointer_for(stack, db_path, checkpoints_path):
+    if db_path and db_path.startswith(("postgresql://", "postgres://")):
+        from langgraph.checkpoint.postgres import PostgresSaver
+
+        saver = stack.enter_context(PostgresSaver.from_conn_string(db_path))
+        saver.setup()
+        return saver
+    return stack.enter_context(SqliteSaver.from_conn_string(checkpoints_path))
+
+
 if args.no_db:
     args.db = None
 else:
@@ -84,9 +96,7 @@ with ExitStack() as stack:
     )
     store = stack.enter_context(IngestStore(args.db)) if args.db else None
     checkpointer = (
-        stack.enter_context(SqliteSaver.from_conn_string(args.checkpoints))
-        if args.checkpoints
-        else None
+        checkpointer_for(stack, args.db, args.checkpoints) if args.checkpoints else None
     )
     ocr = None
     if args.ocr:

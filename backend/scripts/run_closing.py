@@ -58,6 +58,18 @@ args.db = args.db or s.db_path
 args.checkpoints = args.checkpoints or s.checkpoints_path
 args.packets = args.packets or s.packets_dir
 args.spans = args.spans or s.spans_path
+
+
+def checkpointer_for(stack, db_path, checkpoints_path):
+    if db_path and db_path.startswith(("postgresql://", "postgres://")):
+        from langgraph.checkpoint.postgres import PostgresSaver
+
+        saver = stack.enter_context(PostgresSaver.from_conn_string(db_path))
+        saver.setup()
+        return saver
+    return stack.enter_context(SqliteSaver.from_conn_string(checkpoints_path))
+
+
 with ExitStack() as stack:
     px = stack.enter_context(
         Phoenix(
@@ -68,7 +80,7 @@ with ExitStack() as stack:
         )
     )
     store = stack.enter_context(IngestStore(args.db))
-    checkpointer = stack.enter_context(SqliteSaver.from_conn_string(args.checkpoints))
+    checkpointer = checkpointer_for(stack, args.db, args.checkpoints)
     llm = build_llm(store, enabled=not args.no_llm)
     judge = build_judge(store, enabled=not (args.no_llm or args.no_jev))
     if args.answers:

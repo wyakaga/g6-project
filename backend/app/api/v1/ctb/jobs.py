@@ -182,15 +182,33 @@ class AppContext:
         self.secret = session_secret(settings)
         self.jobs = JobRegistry()
         self.checkpointer = None
-        try:
-            from langgraph.checkpoint.sqlite import SqliteSaver
-            import sqlite3
+        self._checkpointer_stack = None
+        if self.store.dialect == "postgres":
+            try:
+                from contextlib import ExitStack
 
-            self.checkpointer = SqliteSaver(
-                sqlite3.connect(settings.checkpoints_path, check_same_thread=False)
-            )
-        except Exception:
-            self.checkpointer = None
+                from langgraph.checkpoint.postgres import PostgresSaver
+
+                self._checkpointer_stack = ExitStack()
+                self.checkpointer = self._checkpointer_stack.enter_context(
+                    PostgresSaver.from_conn_string(settings.db_path)
+                )
+                self.checkpointer.setup()
+            except Exception:
+                self.checkpointer = None
+                if self._checkpointer_stack is not None:
+                    self._checkpointer_stack.close()
+                    self._checkpointer_stack = None
+        if self.checkpointer is None:
+            try:
+                from langgraph.checkpoint.sqlite import SqliteSaver
+                import sqlite3
+
+                self.checkpointer = SqliteSaver(
+                    sqlite3.connect(settings.checkpoints_path, check_same_thread=False)
+                )
+            except Exception:
+                self.checkpointer = None
         from app.engine_settings import phoenix_headers
 
         self.phoenix = Phoenix(
@@ -236,7 +254,12 @@ class AppContext:
             self.store.close()
         except Exception:
             pass
-        if self.checkpointer is not None:
+        if self._checkpointer_stack is not None:
+            try:
+                self._checkpointer_stack.close()
+            except Exception:
+                pass
+        elif self.checkpointer is not None:
             try:
                 self.checkpointer.conn.close()
             except Exception:

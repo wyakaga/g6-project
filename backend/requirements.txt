@@ -7,6 +7,7 @@ pydantic-settings>=2.5.0
 # Graph engine
 langgraph>=1.2.0
 langgraph-checkpoint-sqlite>=2.0.0
+langgraph-checkpoint-postgres>=2.0.0
 
 # Database & Migrations
 sqlalchemy[asyncio]>=2.0.35

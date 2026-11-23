@@ -22,6 +22,8 @@ Target: `g6-project`, branch `feat/close-the-books-migration`.
   seeds the first reviewer. Env passwords remain a bootstrap fallback.
 - Spans are written to the `spans` table through a second OTel processor; the SQLite
   `spans.db` mirror remains as a fallback for old runs.
+- Closing review interrupts use `PostgresSaver` when the engine store is PostgreSQL;
+  SQLite checkpoints remain for local SQLite runs.
 - Engine test suite moved to `tests/engine` and green against SQLite; Postgres smoke run
   covered ingestion + closing.
 - Frontend routes added: `/dashboard`, `/upload`, `/documents`, `/closings`,
@@ -35,8 +37,6 @@ Target: `g6-project`, branch `feat/close-the-books-migration`.
   DDL; moving the repositories to SQLAlchemy 2 and session-based transactions remains.
 - `IngestStore` still runs `CREATE TABLE IF NOT EXISTS` for local development and SQLite
   tests. In deployed environments run `alembic upgrade head` first.
-- LangGraph checkpoints still use the SQLite `checkpoints.db` sidecar. Moving them to
-  `PostgresSaver` remains.
 - Users are stored in the `users` table with argon2 hashes; env-password login remains as
   a bootstrap fallback. A user-management UI has not been built.
 - RapidOCR is an optional adapter and is not installed. Receipt photos need the vision path
