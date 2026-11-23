@@ -30,14 +30,23 @@ router = APIRouter(prefix="/chat", tags=["chat"])
 def message_payload(store, message: dict) -> dict:
     parsed = dict(message)
     try:
-        parsed["payload"] = json.loads(message["payload"]) if message.get("payload") else None
+        parsed["payload"] = (
+            json.loads(message["payload"]) if message.get("payload") else None
+        )
     except json.JSONDecodeError:
         parsed["payload"] = None
     entry = (parsed["payload"] or {}).get("entry")
     if entry and entry.get("id"):
-        found = rows(store, "SELECT status, category FROM chat_entries WHERE id = ?", (entry["id"],))
+        found = rows(
+            store,
+            "SELECT status, category FROM chat_entries WHERE id = ?",
+            (entry["id"],),
+        )
         if found:
-            parsed["payload"]["entry"] = entry | {"status": found[0]["status"], "category": found[0]["category"]}
+            parsed["payload"]["entry"] = entry | {
+                "status": found[0]["status"],
+                "category": found[0]["category"],
+            }
     return parsed
 
 
@@ -51,16 +60,28 @@ def post_chat(body: ChatBody, ctx: AppContext = Depends(get_ctx)) -> dict:
     if blocked:
         raise HTTPException(status_code=429, detail=blocked)
     if session is None:
-        session = create_chat_session(ctx.store, body.message.strip()[:60] or "Chat baru")
+        session = create_chat_session(
+            ctx.store, body.message.strip()[:60] or "Chat baru"
+        )
     elif session["title"] == "Chat baru":
-        rename_chat_session(ctx.store, session["id"], body.message.strip()[:60] or "Chat baru")
+        rename_chat_session(
+            ctx.store, session["id"], body.message.strip()[:60] or "Chat baru"
+        )
 
     today = date.today().isoformat()
     add_chat_message(ctx.store, session["id"], "user", body.message, usage_day=today)
     run_id = f"chat_{uuid.uuid4().hex[:8]}"
-    state = ask(body.message, px=ctx.phoenix, store=ctx.store, llm=ctx.llm(), embedder=ctx.embedder(),
-                period=body.period, require_confirmation=True, run_id=run_id)
-    usage = chat_run_usage(ctx.settings.spans_path, run_id)
+    state = ask(
+        body.message,
+        px=ctx.phoenix,
+        store=ctx.store,
+        llm=ctx.llm(),
+        embedder=ctx.embedder(),
+        period=body.period,
+        require_confirmation=True,
+        run_id=run_id,
+    )
+    usage = chat_run_usage(ctx.store, run_id, ctx.settings.spans_path)
     payload = {
         "message": body.message,
         "intent": state.get("intent"),
@@ -73,9 +94,17 @@ def post_chat(body: ChatBody, ctx: AppContext = Depends(get_ctx)) -> dict:
         "session_id": session["id"],
         "usage": usage,
     }
-    add_chat_message(ctx.store, session["id"], "assistant", payload["answer"] or "",
-                     intent=payload["intent"], payload=payload, tokens_in=usage["tokens_in"],
-                     tokens_out=usage["tokens_out"], usage_day=today)
+    add_chat_message(
+        ctx.store,
+        session["id"],
+        "assistant",
+        payload["answer"] or "",
+        intent=payload["intent"],
+        payload=payload,
+        tokens_in=usage["tokens_in"],
+        tokens_out=usage["tokens_out"],
+        usage_day=today,
+    )
     return payload | {"quota": quota_state(ctx.store, ctx.settings)}
 
 
@@ -94,11 +123,19 @@ def session_detail(session_id: str, ctx: AppContext = Depends(get_ctx)) -> dict:
     session = get_chat_session(ctx.store, session_id)
     if session is None:
         raise HTTPException(status_code=404, detail="sesi chat tidak ditemukan")
-    return {"session": session, "messages": [message_payload(ctx.store, m) for m in chat_session_messages(ctx.store, session_id)]}
+    return {
+        "session": session,
+        "messages": [
+            message_payload(ctx.store, m)
+            for m in chat_session_messages(ctx.store, session_id)
+        ],
+    }
 
 
 @router.patch("/sessions/{session_id}")
-def update_session(session_id: str, body: SessionBody, ctx: AppContext = Depends(get_ctx)) -> dict:
+def update_session(
+    session_id: str, body: SessionBody, ctx: AppContext = Depends(get_ctx)
+) -> dict:
     if get_chat_session(ctx.store, session_id) is None:
         raise HTTPException(status_code=404, detail="sesi chat tidak ditemukan")
     rename_chat_session(ctx.store, session_id, body.title or "Chat baru")
@@ -119,8 +156,11 @@ def get_quota(ctx: AppContext = Depends(get_ctx)) -> dict:
 
 
 @router.get("/entries")
-def list_entries(period: str | None = None, status: str | None = None,
-                 ctx: AppContext = Depends(get_ctx)) -> dict:
+def list_entries(
+    period: str | None = None,
+    status: str | None = None,
+    ctx: AppContext = Depends(get_ctx),
+) -> dict:
     sql = "SELECT * FROM chat_entries WHERE 1 = 1"
     args: list = []
     if period:
@@ -134,8 +174,11 @@ def list_entries(period: str | None = None, status: str | None = None,
 
 
 @router.post("/entries/{entry_id}/confirm")
-def confirm_entry(entry_id: str, body: EntryActionBody | None = None,
-                  ctx: AppContext = Depends(get_ctx)) -> dict:
+def confirm_entry(
+    entry_id: str,
+    body: EntryActionBody | None = None,
+    ctx: AppContext = Depends(get_ctx),
+) -> dict:
     found = rows(ctx.store, "SELECT * FROM chat_entries WHERE id = ?", (entry_id,))
     if not found:
         raise HTTPException(status_code=404, detail="entri chat tidak ditemukan")
@@ -143,14 +186,20 @@ def confirm_entry(entry_id: str, body: EntryActionBody | None = None,
     args: list = []
     if body is not None and body.category:
         if body.category not in BY_NAME:
-            raise HTTPException(status_code=400, detail=f"kategori tidak dikenal: {body.category}")
+            raise HTTPException(
+                status_code=400, detail=f"kategori tidak dikenal: {body.category}"
+            )
         sql += ", category = ?"
         args.append(body.category)
     sql += " WHERE id = ?"
     args.append(entry_id)
     with ctx.store.lock, ctx.store.connection:
         ctx.store.connection.execute(sql, tuple(args))
-    return {"entry": rows(ctx.store, "SELECT * FROM chat_entries WHERE id = ?", (entry_id,))[0]}
+    return {
+        "entry": rows(
+            ctx.store, "SELECT * FROM chat_entries WHERE id = ?", (entry_id,)
+        )[0]
+    }
 
 
 @router.post("/entries/{entry_id}/reject")
@@ -159,5 +208,11 @@ def reject_entry(entry_id: str, ctx: AppContext = Depends(get_ctx)) -> dict:
     if not found:
         raise HTTPException(status_code=404, detail="entri chat tidak ditemukan")
     with ctx.store.lock, ctx.store.connection:
-        ctx.store.connection.execute("UPDATE chat_entries SET status = 'rejected' WHERE id = ?", (entry_id,))
-    return {"entry": rows(ctx.store, "SELECT * FROM chat_entries WHERE id = ?", (entry_id,))[0]}
+        ctx.store.connection.execute(
+            "UPDATE chat_entries SET status = 'rejected' WHERE id = ?", (entry_id,)
+        )
+    return {
+        "entry": rows(
+            ctx.store, "SELECT * FROM chat_entries WHERE id = ?", (entry_id,)
+        )[0]
+    }

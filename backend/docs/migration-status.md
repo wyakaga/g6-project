@@ -16,9 +16,12 @@ Target: `g6-project`, branch `feat/close-the-books-migration`.
   `/ingest`, `/jobs`, `/closings`, `/review`, `/ledger`, `/chat`, `/settings`, `/trace`).
 - `IngestStore` supports both SQLite (tests) and PostgreSQL (psycopg compatibility layer,
   `ON CONFLICT` upserts, explicit transactions).
-- Alembic revision `0001_engine_schema` creates the engine tables.
+- Alembic revisions `0001_engine_schema`, `0002_users`, and `0003_spans` create the engine,
+  user, and span tables.
 - User accounts live in the `users` table with argon2 hashes; `scripts/create_user.py`
   seeds the first reviewer. Env passwords remain a bootstrap fallback.
+- Spans are written to the `spans` table through a second OTel processor; the SQLite
+  `spans.db` mirror remains as a fallback for old runs.
 - Engine test suite moved to `tests/engine` and green against SQLite; Postgres smoke run
   covered ingestion + closing.
 - Frontend routes added: `/dashboard`, `/upload`, `/documents`, `/closings`,
@@ -34,8 +37,6 @@ Target: `g6-project`, branch `feat/close-the-books-migration`.
   tests. In deployed environments run `alembic upgrade head` first.
 - LangGraph checkpoints still use the SQLite `checkpoints.db` sidecar. Moving them to
   `PostgresSaver` remains.
-- Spans are mirrored into SQLite `spans.db` for the Trace page; writing them to
-  `audit_spans` remains.
 - Users are stored in the `users` table with argon2 hashes; env-password login remains as
   a bootstrap fallback. A user-management UI has not been built.
 - RapidOCR is an optional adapter and is not installed. Receipt photos need the vision path

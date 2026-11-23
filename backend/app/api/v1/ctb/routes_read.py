@@ -20,7 +20,7 @@ from .services import (
     run_detail,
     runs_list,
     span_totals,
-    spans_for,
+    spans_for_store,
     today_period,
     trace_payload,
 )
@@ -42,19 +42,36 @@ def get_periods(ctx: AppContext = Depends(get_ctx)) -> dict:
 
 @router.get("/categories")
 def get_categories() -> dict:
-    return {"categories": [{"name": c.name, "group": c.group, "direction": c.direction,
-                            "description": c.description, "threshold": c.threshold} for c in CATEGORIES]}
+    return {
+        "categories": [
+            {
+                "name": c.name,
+                "group": c.group,
+                "direction": c.direction,
+                "description": c.description,
+                "threshold": c.threshold,
+            }
+            for c in CATEGORIES
+        ]
+    }
 
 
 @router.get("/dashboard")
-def get_dashboard(period: str | None = None, ctx: AppContext = Depends(get_ctx)) -> dict:
+def get_dashboard(
+    period: str | None = None, ctx: AppContext = Depends(get_ctx)
+) -> dict:
     return dashboard(ctx.store, ctx.settings, check_period(period))
 
 
 @router.get("/documents")
-def get_documents(doc_type: str | None = None, account: str | None = None, period: str | None = None,
-                  issues: bool | None = None, q: str | None = None,
-                  ctx: AppContext = Depends(get_ctx)) -> dict:
+def get_documents(
+    doc_type: str | None = None,
+    account: str | None = None,
+    period: str | None = None,
+    issues: bool | None = None,
+    q: str | None = None,
+    ctx: AppContext = Depends(get_ctx),
+) -> dict:
     check_period(period)
     found = document_list(ctx.store, doc_type, account, period, issues, q)
     return {"documents": found, "count": len(found)}
@@ -69,7 +86,9 @@ def get_document(doc_id: str, ctx: AppContext = Depends(get_ctx)) -> dict:
 
 
 @router.get("/documents/{doc_id}/file")
-def get_document_file(doc_id: str, download: bool = False, ctx: AppContext = Depends(get_ctx)) -> FileResponse:
+def get_document_file(
+    doc_id: str, download: bool = False, ctx: AppContext = Depends(get_ctx)
+) -> FileResponse:
     detail = document_detail(ctx.store, doc_id)
     if detail is None or not detail["document"].get("path"):
         raise HTTPException(status_code=404, detail="file dokumen tidak tercatat")
@@ -77,10 +96,15 @@ def get_document_file(doc_id: str, download: bool = False, ctx: AppContext = Dep
     if not path.is_absolute():
         path = Path.cwd() / path
     if not path.exists() or not path.is_file():
-        raise HTTPException(status_code=404, detail=f"file tidak ada di disk: {path.name}")
+        raise HTTPException(
+            status_code=404, detail=f"file tidak ada di disk: {path.name}"
+        )
     media_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
-    return FileResponse(path, media_type=media_type,
-                        content_disposition_type="attachment" if download else "inline")
+    return FileResponse(
+        path,
+        media_type=media_type,
+        content_disposition_type="attachment" if download else "inline",
+    )
 
 
 @router.get("/runs")
@@ -99,24 +123,43 @@ def get_run(run_id: str, ctx: AppContext = Depends(get_ctx)) -> dict:
 
 @router.get("/runs/{run_id}/trace")
 def get_trace(run_id: str, ctx: AppContext = Depends(get_ctx)) -> dict:
-    return trace_payload(ctx.settings.spans_path, run_id, ctx.settings)
+    return trace_payload(ctx.store, run_id, ctx.settings)
 
 
 @router.get("/ledger")
-def get_ledger(run_id: str | None = None, period: str | None = None, account: str | None = None,
-               category: str | None = None, direction: str | None = None, source: str | None = None,
-               group: str | None = None, q: str | None = None,
-               min_confidence: float | None = Query(None, ge=0, le=1),
-               max_confidence: float | None = Query(None, ge=0, le=1),
-               limit: int = Query(100, ge=1, le=1000), offset: int = Query(0, ge=0),
-               ctx: AppContext = Depends(get_ctx)) -> dict:
+def get_ledger(
+    run_id: str | None = None,
+    period: str | None = None,
+    account: str | None = None,
+    category: str | None = None,
+    direction: str | None = None,
+    source: str | None = None,
+    group: str | None = None,
+    q: str | None = None,
+    min_confidence: float | None = Query(None, ge=0, le=1),
+    max_confidence: float | None = Query(None, ge=0, le=1),
+    limit: int = Query(100, ge=1, le=1000),
+    offset: int = Query(0, ge=0),
+    ctx: AppContext = Depends(get_ctx),
+) -> dict:
     check_period(period)
     if direction not in (None, "in", "out"):
         raise HTTPException(status_code=400, detail="direction harus in atau out")
-    return ledger_query(ctx.store, run_id=run_id, period=period, account=account, category=category,
-                        direction=direction, source=source, group=group, query=q,
-                        min_confidence=min_confidence, max_confidence=max_confidence,
-                        limit=limit, offset=offset)
+    return ledger_query(
+        ctx.store,
+        run_id=run_id,
+        period=period,
+        account=account,
+        category=category,
+        direction=direction,
+        source=source,
+        group=group,
+        query=q,
+        min_confidence=min_confidence,
+        max_confidence=max_confidence,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.get("/bank-lines/{line_id}")
@@ -137,4 +180,7 @@ def get_evidence(evidence_id: str, ctx: AppContext = Depends(get_ctx)) -> dict:
 
 @router.get("/stats/spans")
 def get_span_stats(run_id: str, ctx: AppContext = Depends(get_ctx)) -> dict:
-    return {"run_id": run_id, "totals": span_totals(spans_for(ctx.settings.spans_path, run_id), ctx.settings)}
+    return {
+        "run_id": run_id,
+        "totals": span_totals(spans_for_store(ctx.store, run_id), ctx.settings),
+    }

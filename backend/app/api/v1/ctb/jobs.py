@@ -6,7 +6,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from app.ledger.repository import ensure_schema, rows
-from app.closing.runner import answer_review, new_closing_id, pending_review, run_closing
+from app.closing.runner import (
+    answer_review,
+    new_closing_id,
+    pending_review,
+    run_closing,
+)
 from app.ingestion.ocr import CachedOcrEngine, RapidOcrEngine
 from app.ingestion.runner import new_run_id, run_ingestion
 from app.ingestion.store import IngestStore
@@ -30,9 +35,25 @@ def summarize_update(update: dict) -> dict:
 
 
 JOB_PLANS = {
-    "ingest": ["intake", "parse_mutation", "parse_cash_report", "read_receipt", "parse_policy",
-               "embed_policy", "validate", "persist"],
-    "closing": ["load", "reconcile", "categorize", "review", "ledger", "report", "audit"],
+    "ingest": [
+        "intake",
+        "parse_mutation",
+        "parse_cash_report",
+        "read_receipt",
+        "parse_policy",
+        "embed_policy",
+        "validate",
+        "persist",
+    ],
+    "closing": [
+        "load",
+        "reconcile",
+        "categorize",
+        "review",
+        "ledger",
+        "report",
+        "audit",
+    ],
     "review": ["ledger", "report", "audit"],
 }
 
@@ -70,9 +91,18 @@ class JobRegistry:
             job.update(changes)
             if changes.get("status") in ("done", "failed"):
                 total = job["progress"].get("total") or 0
-                done = total if changes["status"] == "done" else job["progress"].get("done", 0)
-                job["progress"] = {"done": done, "total": total,
-                                   "percent": 100 if total == 0 or done >= total else round(done / total * 100)}
+                done = (
+                    total
+                    if changes["status"] == "done"
+                    else job["progress"].get("done", 0)
+                )
+                job["progress"] = {
+                    "done": done,
+                    "total": total,
+                    "percent": 100
+                    if total == 0 or done >= total
+                    else round(done / total * 100),
+                }
             job["updated_at"] = now()
 
     def node(self, job_id: str, name: str, summary: dict) -> None:
@@ -84,21 +114,42 @@ class JobRegistry:
             plan = job.get("plan") or []
             done = len({node["name"] for node in job["nodes"]} & set(plan))
             total = len(plan)
-            job["progress"] = {"done": done, "total": total,
-                               "percent": 100 if total == 0 else round(done / total * 100)}
+            job["progress"] = {
+                "done": done,
+                "total": total,
+                "percent": 100 if total == 0 else round(done / total * 100),
+            }
             job["updated_at"] = now()
 
     def get(self, job_id: str) -> dict | None:
         with self.lock:
             job = self.jobs.get(job_id)
-            return None if job is None else {**job, "nodes": list(job["nodes"]),
-                                             "progress": dict(job["progress"]), "plan": list(job["plan"])}
+            return (
+                None
+                if job is None
+                else {
+                    **job,
+                    "nodes": list(job["nodes"]),
+                    "progress": dict(job["progress"]),
+                    "plan": list(job["plan"]),
+                }
+            )
 
     def list(self) -> list[dict]:
         with self.lock:
-            return sorted(({**job, "nodes": list(job["nodes"]), "progress": dict(job["progress"]),
-                            "plan": list(job["plan"])} for job in self.jobs.values()),
-                          key=lambda job: job["created_at"], reverse=True)
+            return sorted(
+                (
+                    {
+                        **job,
+                        "nodes": list(job["nodes"]),
+                        "progress": dict(job["progress"]),
+                        "plan": list(job["plan"]),
+                    }
+                    for job in self.jobs.values()
+                ),
+                key=lambda job: job["created_at"],
+                reverse=True,
+            )
 
     def start(self, job: dict, target) -> dict:
         thread = threading.Thread(target=target, name=job["id"], daemon=True)
@@ -110,8 +161,11 @@ class JobRegistry:
     def active_for(self, kind: str, key: str, value: str) -> dict | None:
         with self.lock:
             for job in self.jobs.values():
-                if job["kind"] == kind and job["status"] in ("queued", "running") \
-                        and job["meta"].get(key) == value:
+                if (
+                    job["kind"] == kind
+                    and job["status"] in ("queued", "running")
+                    and job["meta"].get(key) == value
+                ):
                     return {**job, "nodes": list(job["nodes"])}
         return None
 
@@ -132,13 +186,20 @@ class AppContext:
             from langgraph.checkpoint.sqlite import SqliteSaver
             import sqlite3
 
-            self.checkpointer = SqliteSaver(sqlite3.connect(settings.checkpoints_path, check_same_thread=False))
+            self.checkpointer = SqliteSaver(
+                sqlite3.connect(settings.checkpoints_path, check_same_thread=False)
+            )
         except Exception:
             self.checkpointer = None
         from app.engine_settings import phoenix_headers
 
-        self.phoenix = Phoenix(endpoint=settings.phoenix_endpoint, headers=phoenix_headers(settings),
-                               batch=settings.phoenix_batch, spans_path=settings.spans_path)
+        self.phoenix = Phoenix(
+            endpoint=settings.phoenix_endpoint,
+            headers=phoenix_headers(settings),
+            batch=settings.phoenix_batch,
+            spans_path=settings.spans_path,
+            span_store=self.store,
+        )
         self.lock = threading.Lock()
         self._llm = None
         self._llm_attempted = False
@@ -190,7 +251,9 @@ def ingest_result(store: IngestStore, state: dict) -> dict:
     issues: dict[str, int] = {}
     for issue in state.get("issues", []):
         issues[issue["code"]] = issues.get(issue["code"], 0) + 1
-    run = rows(store, "SELECT n_new_documents FROM runs WHERE run_id = ?", (state["run_id"],))
+    run = rows(
+        store, "SELECT n_new_documents FROM runs WHERE run_id = ?", (state["run_id"],)
+    )
     return {
         "run_id": state["run_id"],
         "period": state["period"],
@@ -206,22 +269,43 @@ def ingest_result(store: IngestStore, state: dict) -> dict:
     }
 
 
-def start_ingest(ctx: AppContext, inputs: list, period: str, ocr_enabled: bool, run_id: str | None = None) -> dict:
+def start_ingest(
+    ctx: AppContext,
+    inputs: list,
+    period: str,
+    ocr_enabled: bool,
+    run_id: str | None = None,
+) -> dict:
     run_id = run_id or new_run_id(period)
-    job = ctx.jobs.create("ingest", {"period": period, "run_id": run_id, "files": len(inputs)})
+    job = ctx.jobs.create(
+        "ingest", {"period": period, "run_id": run_id, "files": len(inputs)}
+    )
 
     def target() -> None:
         ctx.jobs.update(job["id"], status="running")
         try:
             ocr = CachedOcrEngine(RapidOcrEngine, ctx.store) if ocr_enabled else None
             state = run_ingestion(
-                inputs, period, px=ctx.phoenix, ocr=ocr, store=ctx.store, llm=ctx.llm(),
-                embedder=ctx.embedder(), checkpointer=ctx.checkpointer, run_id=run_id,
-                on_node=lambda name, update: ctx.jobs.node(job["id"], name, summarize_update(update)),
+                inputs,
+                period,
+                px=ctx.phoenix,
+                ocr=ocr,
+                store=ctx.store,
+                llm=ctx.llm(),
+                embedder=ctx.embedder(),
+                checkpointer=ctx.checkpointer,
+                run_id=run_id,
+                on_node=lambda name, update: ctx.jobs.node(
+                    job["id"], name, summarize_update(update)
+                ),
             )
-            ctx.jobs.update(job["id"], status="done", result=ingest_result(ctx.store, state))
+            ctx.jobs.update(
+                job["id"], status="done", result=ingest_result(ctx.store, state)
+            )
         except Exception as error:
-            ctx.jobs.update(job["id"], status="failed", error=f"{type(error).__name__}: {error}")
+            ctx.jobs.update(
+                job["id"], status="failed", error=f"{type(error).__name__}: {error}"
+            )
 
     return ctx.jobs.start(job, target)
 
@@ -235,28 +319,45 @@ def closing_result(state: dict) -> dict:
         "status": "paused" if pending else "complete",
         "pending": len(pending),
         "net_profit": pnl.get("net_profit"),
-        "invariants": [{"name": item["name"], "passed": item["passed"], "detail": item["detail"]}
-                       for item in state.get("invariants", [])],
+        "invariants": [
+            {"name": item["name"], "passed": item["passed"], "detail": item["detail"]}
+            for item in state.get("invariants", [])
+        ],
         "verdict": state.get("verdict"),
-        "issues": [{"code": item["code"], "message": item["message"]} for item in state.get("issues", [])],
+        "issues": [
+            {"code": item["code"], "message": item["message"]}
+            for item in state.get("issues", [])
+        ],
     }
 
 
 def start_closing(ctx: AppContext, period: str, auto_accept: bool) -> dict:
     run_id = new_closing_id(period)
-    job = ctx.jobs.create("closing", {"period": period, "run_id": run_id, "auto_accept": auto_accept})
+    job = ctx.jobs.create(
+        "closing", {"period": period, "run_id": run_id, "auto_accept": auto_accept}
+    )
 
     def target() -> None:
         ctx.jobs.update(job["id"], status="running")
         try:
             state = run_closing(
-                period, px=ctx.phoenix, store=ctx.store, llm=ctx.llm(), checkpointer=ctx.checkpointer,
-                run_id=run_id, packet_dir=ctx.settings.packets_dir, auto_accept_review=auto_accept,
-                on_node=lambda name, update: ctx.jobs.node(job["id"], name, summarize_update(update)),
+                period,
+                px=ctx.phoenix,
+                store=ctx.store,
+                llm=ctx.llm(),
+                checkpointer=ctx.checkpointer,
+                run_id=run_id,
+                packet_dir=ctx.settings.packets_dir,
+                auto_accept_review=auto_accept,
+                on_node=lambda name, update: ctx.jobs.node(
+                    job["id"], name, summarize_update(update)
+                ),
             )
             ctx.jobs.update(job["id"], status="done", result=closing_result(state))
         except Exception as error:
-            ctx.jobs.update(job["id"], status="failed", error=f"{type(error).__name__}: {error}")
+            ctx.jobs.update(
+                job["id"], status="failed", error=f"{type(error).__name__}: {error}"
+            )
 
     return ctx.jobs.start(job, target)
 
@@ -270,12 +371,21 @@ def start_review(ctx: AppContext, run_id: str, answers: dict[str, str]) -> dict:
         ctx.jobs.update(job["id"], status="running")
         try:
             state = answer_review(
-                run_id, answers, px=ctx.phoenix, store=ctx.store, checkpointer=ctx.checkpointer,
-                llm=ctx.llm(), packet_dir=ctx.settings.packets_dir,
-                on_node=lambda name, update: ctx.jobs.node(job["id"], name, summarize_update(update)),
+                run_id,
+                answers,
+                px=ctx.phoenix,
+                store=ctx.store,
+                checkpointer=ctx.checkpointer,
+                llm=ctx.llm(),
+                packet_dir=ctx.settings.packets_dir,
+                on_node=lambda name, update: ctx.jobs.node(
+                    job["id"], name, summarize_update(update)
+                ),
             )
             ctx.jobs.update(job["id"], status="done", result=closing_result(state))
         except Exception as error:
-            ctx.jobs.update(job["id"], status="failed", error=f"{type(error).__name__}: {error}")
+            ctx.jobs.update(
+                job["id"], status="failed", error=f"{type(error).__name__}: {error}"
+            )
 
     return ctx.jobs.start(job, target)

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from app.ledger.categories import CATEGORIES
 from app.ledger.repository import (
+    ensure_schema,
     latest_closing,
     pending_review_items,
     review_items_for_run,
@@ -19,13 +20,25 @@ from app.ledger.repository import (
 from app.engine_settings import Settings
 from app.ingestion.store import IngestStore
 
-PNL_KEYS = ("revenue", "cogs", "gross_profit", "opex", "operating_profit", "other_income",
-            "other_expense", "tax", "net_profit")
+PNL_KEYS = (
+    "revenue",
+    "cogs",
+    "gross_profit",
+    "opex",
+    "operating_profit",
+    "other_income",
+    "other_expense",
+    "tax",
+    "net_profit",
+)
 
 
 def month_days(period: str) -> list[str]:
     year, month = (int(part) for part in period.split("-"))
-    return [f"{period}-{day:02d}" for day in range(1, calendar.monthrange(year, month)[1] + 1)]
+    return [
+        f"{period}-{day:02d}"
+        for day in range(1, calendar.monthrange(year, month)[1] + 1)
+    ]
 
 
 def parse_notes(value: str | None) -> list[str]:
@@ -65,15 +78,26 @@ def read_packet(closing: dict | None) -> dict | None:
     except (OSError, json.JSONDecodeError):
         return None
     stored = packet.get("sha256")
-    body = json.dumps({k: v for k, v in packet.items() if k != "sha256"},
-                      ensure_ascii=False, indent=1, default=str)
-    packet["sha256_ok"] = bool(stored) and hashlib.sha256(body.encode()).hexdigest() == stored
+    body = json.dumps(
+        {k: v for k, v in packet.items() if k != "sha256"},
+        ensure_ascii=False,
+        indent=1,
+        default=str,
+    )
+    packet["sha256_ok"] = (
+        bool(stored) and hashlib.sha256(body.encode()).hexdigest() == stored
+    )
     packet["_file"] = str(file)
     folder = file.parent
-    packet["artifacts"] = [
-        {"name": child.name, "size": child.stat().st_size}
-        for child in sorted(folder.iterdir()) if child.is_file()
-    ] if folder.exists() else []
+    packet["artifacts"] = (
+        [
+            {"name": child.name, "size": child.stat().st_size}
+            for child in sorted(folder.iterdir())
+            if child.is_file()
+        ]
+        if folder.exists()
+        else []
+    )
     return packet
 
 
@@ -105,8 +129,13 @@ def pnl_of(row: dict | None) -> dict | None:
 
 def pending_by_run(store: IngestStore) -> dict[str, int]:
     try:
-        return {r["run_id"]: r["n"] for r in rows(
-            store, "SELECT run_id, COUNT(*) AS n FROM review_items WHERE status = 'pending' GROUP BY run_id")}
+        return {
+            r["run_id"]: r["n"]
+            for r in rows(
+                store,
+                "SELECT run_id, COUNT(*) AS n FROM review_items WHERE status = 'pending' GROUP BY run_id",
+            )
+        }
     except sqlite3.OperationalError:
         return {}
 
@@ -126,6 +155,25 @@ def spans_for(path: str, run_id: str | None = None) -> list[dict]:
             found = [dict(row) for row in connection.execute(sql, args)]
     except sqlite3.OperationalError:
         return []
+    return _normalize_spans(found)
+
+
+def spans_for_store(store: IngestStore, run_id: str | None = None) -> list[dict]:
+    ensure_schema(store)
+    sql = "SELECT * FROM spans"
+    args: tuple = ()
+    if run_id:
+        sql += " WHERE run_id = ?"
+        args = (run_id,)
+    sql += " ORDER BY started_at, span_id"
+    try:
+        found = rows(store, sql, args)
+    except Exception:
+        return []
+    return _normalize_spans(found)
+
+
+def _normalize_spans(found: list[dict]) -> list[dict]:
     for span in found:
         span["kind"] = (span.get("kind") or "").upper()
         try:
@@ -133,6 +181,13 @@ def spans_for(path: str, run_id: str | None = None) -> list[dict]:
         except json.JSONDecodeError:
             span["attributes"] = {}
     return found
+
+
+def spans_for_best(store: IngestStore, settings: Settings, run_id: str) -> list[dict]:
+    found = spans_for_store(store, run_id)
+    if found:
+        return found
+    return spans_for(settings.spans_path, run_id)
 
 
 def is_root(span: dict) -> bool:
@@ -143,13 +198,24 @@ def is_root(span: dict) -> bool:
 def span_totals(spans: list[dict], settings: Settings) -> dict:
     roots = [s for s in spans if is_root(s)]
     llm = [s for s in spans if s.get("kind") == "LLM"]
-    tokens_in = sum(int(s["attributes"].get("llm.token_count.prompt") or 0) for s in llm)
-    tokens_cached = sum(int(s["attributes"].get("llm.token_count.prompt_details.cache_read") or 0) for s in llm)
-    tokens_out = sum(int(s["attributes"].get("llm.token_count.completion") or 0) for s in llm)
+    tokens_in = sum(
+        int(s["attributes"].get("llm.token_count.prompt") or 0) for s in llm
+    )
+    tokens_cached = sum(
+        int(s["attributes"].get("llm.token_count.prompt_details.cache_read") or 0)
+        for s in llm
+    )
+    tokens_out = sum(
+        int(s["attributes"].get("llm.token_count.completion") or 0) for s in llm
+    )
     duration = max((s["duration_ms"] for s in (roots or spans)), default=None)
     cost = None
     if settings.llm_price_in is not None and settings.llm_price_out is not None:
-        cost = round((tokens_in * settings.llm_price_in + tokens_out * settings.llm_price_out) / 1_000_000, 6)
+        cost = round(
+            (tokens_in * settings.llm_price_in + tokens_out * settings.llm_price_out)
+            / 1_000_000,
+            6,
+        )
     return {
         "duration_ms": duration,
         "llm_calls": len(llm),
@@ -162,50 +228,76 @@ def span_totals(spans: list[dict], settings: Settings) -> dict:
 
 def latest_run(store: IngestStore, period: str | None) -> dict | None:
     if period:
-        found = rows(store, "SELECT * FROM runs WHERE period = ? ORDER BY finished_at DESC LIMIT 1", (period,))
+        found = rows(
+            store,
+            "SELECT * FROM runs WHERE period = ? ORDER BY finished_at DESC LIMIT 1",
+            (period,),
+        )
     else:
         found = rows(store, "SELECT * FROM runs ORDER BY finished_at DESC LIMIT 1")
     return found[0] if found else None
 
 
 def run_issues(store: IngestStore, run_id: str) -> list[dict]:
-    return rows(store, "SELECT * FROM issues WHERE run_id = ? ORDER BY code, message", (run_id,))
+    return rows(
+        store, "SELECT * FROM issues WHERE run_id = ? ORDER BY code, message", (run_id,)
+    )
 
 
 def cash_balances(store: IngestStore, period: str, closing: dict | None) -> list[dict]:
     cash: list[dict] = []
     seen: set[str] = set()
-    for summary in rows(store, """SELECT * FROM statement_summaries
+    for summary in rows(
+        store,
+        """SELECT * FROM statement_summaries
                                   WHERE period_start LIKE ? OR period_end LIKE ?
-                                  ORDER BY closing_balance DESC""", (f"{period}%", f"{period}%")):
+                                  ORDER BY closing_balance DESC""",
+        (f"{period}%", f"{period}%"),
+    ):
         if summary["account"] in seen:
             continue
         seen.add(summary["account"])
-        cash.append({
-            "account": summary["account"],
-            "opening_balance": summary["opening_balance"],
-            "closing_balance": summary["closing_balance"],
-            "as_of": summary["period_end"],
-            "source": "statement_summary",
-        })
-    opening = rows(store, """SELECT COALESCE(SUM(opening_balance), 0) AS opening FROM book_summaries
-                             WHERE period = ? AND account = 'Kas Operasional'""", (period,))
-    kas_entries = rows(store, """SELECT COUNT(*) AS n FROM book_entries
-                                 WHERE period = ? AND account = 'Kas Operasional'""", (period,))
+        cash.append(
+            {
+                "account": summary["account"],
+                "opening_balance": summary["opening_balance"],
+                "closing_balance": summary["closing_balance"],
+                "as_of": summary["period_end"],
+                "source": "statement_summary",
+            }
+        )
+    opening = rows(
+        store,
+        """SELECT COALESCE(SUM(opening_balance), 0) AS opening FROM book_summaries
+                             WHERE period = ? AND account = 'Kas Operasional'""",
+        (period,),
+    )
+    kas_entries = rows(
+        store,
+        """SELECT COUNT(*) AS n FROM book_entries
+                                 WHERE period = ? AND account = 'Kas Operasional'""",
+        (period,),
+    )
     if closing and (int(opening[0]["opening"]) or int(kas_entries[0]["n"])):
-        movement = rows(store, """SELECT
+        movement = rows(
+            store,
+            """SELECT
                 COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE 0 END), 0) AS total_in,
                 COALESCE(SUM(CASE WHEN direction = 'out' THEN amount ELSE 0 END), 0) AS total_out
-                FROM ledger_entries WHERE run_id = ? AND account = 'Kas Operasional'""", (closing["run_id"],))
+                FROM ledger_entries WHERE run_id = ? AND account = 'Kas Operasional'""",
+            (closing["run_id"],),
+        )
         start = int(opening[0]["opening"])
         net = int(movement[0]["total_in"]) - int(movement[0]["total_out"])
-        cash.append({
-            "account": "Kas Operasional",
-            "opening_balance": start,
-            "closing_balance": start + net,
-            "as_of": f"{period}-end",
-            "source": "cash_report",
-        })
+        cash.append(
+            {
+                "account": "Kas Operasional",
+                "opening_balance": start,
+                "closing_balance": start + net,
+                "as_of": f"{period}-end",
+                "source": "cash_report",
+            }
+        )
     return cash
 
 
@@ -213,7 +305,9 @@ def dashboard(store: IngestStore, settings: Settings, period: str | None) -> dic
     all_periods = periods(store)
     closing = latest_closing(store, period)
     if period is None:
-        period = closing["period"] if closing else (all_periods[0] if all_periods else None)
+        period = (
+            closing["period"] if closing else (all_periods[0] if all_periods else None)
+        )
     if closing and period and closing["period"] != period:
         closing = None
     pending = pending_review_items(store, period) if period else []
@@ -224,36 +318,66 @@ def dashboard(store: IngestStore, settings: Settings, period: str | None) -> dic
     if pnl is not None:
         summary = pnl | {
             "total_income": pnl["revenue"] + pnl["other_income"],
-            "total_expenses": pnl["cogs"] + pnl["opex"] + pnl["other_expense"] + pnl["tax"],
+            "total_expenses": pnl["cogs"]
+            + pnl["opex"]
+            + pnl["other_expense"]
+            + pnl["tax"],
         }
 
     spend: list[dict] = []
     if closing:
-        spend = rows(store, """SELECT category, grp AS "group", SUM(amount) AS total, COUNT(*) AS count
+        spend = rows(
+            store,
+            """SELECT category, grp AS "group", SUM(amount) AS total, COUNT(*) AS count
                                FROM ledger_entries
                                WHERE run_id = ? AND direction = 'out' AND grp != 'transfer'
-                               GROUP BY category, grp ORDER BY total DESC""", (closing["run_id"],))
+                               GROUP BY category, grp ORDER BY total DESC""",
+            (closing["run_id"],),
+        )
 
     days = []
     if period:
         entry_counts: dict[str, int] = {}
         chat_counts: dict[str, int] = {}
         if closing:
-            entry_counts = {r["date"]: r["n"] for r in rows(
-                store, "SELECT date, COUNT(*) AS n FROM ledger_entries WHERE run_id = ? GROUP BY date",
-                (closing["run_id"],))}
+            entry_counts = {
+                r["date"]: r["n"]
+                for r in rows(
+                    store,
+                    "SELECT date, COUNT(*) AS n FROM ledger_entries WHERE run_id = ? GROUP BY date",
+                    (closing["run_id"],),
+                )
+            }
         else:
-            entry_counts = {r["date"]: r["n"] for r in rows(
-                store, "SELECT date, COUNT(*) AS n FROM book_entries WHERE period = ? AND date IS NOT NULL "
-                       "GROUP BY date", (period,))}
-        chat_counts = {r["date"]: r["n"] for r in rows(
-            store, "SELECT date, COUNT(*) AS n FROM chat_entries WHERE date LIKE ? "
-                   "AND status != 'rejected' GROUP BY date", (f"{period}%",))}
+            entry_counts = {
+                r["date"]: r["n"]
+                for r in rows(
+                    store,
+                    "SELECT date, COUNT(*) AS n FROM book_entries WHERE period = ? AND date IS NOT NULL "
+                    "GROUP BY date",
+                    (period,),
+                )
+            }
+        chat_counts = {
+            r["date"]: r["n"]
+            for r in rows(
+                store,
+                "SELECT date, COUNT(*) AS n FROM chat_entries WHERE date LIKE ? "
+                "AND status != 'rejected' GROUP BY date",
+                (f"{period}%",),
+            )
+        }
         for day in month_days(period):
             entries = entry_counts.get(day, 0)
             chats = chat_counts.get(day, 0)
-            days.append({"date": day, "entries": entries, "chat_entries": chats,
-                         "has_data": entries + chats > 0})
+            days.append(
+                {
+                    "date": day,
+                    "entries": entries,
+                    "chat_entries": chats,
+                    "has_data": entries + chats > 0,
+                }
+            )
 
     ingest = latest_run(store, period) if period else latest_run(store, None)
     ingest_issues = run_issues(store, ingest["run_id"]) if ingest else []
@@ -266,29 +390,49 @@ def dashboard(store: IngestStore, settings: Settings, period: str | None) -> dic
                 seen_accounts.add(account)
                 missing.append({"account": account, "message": issue["message"]})
     if period:
-        book_accounts = {r["account"] for r in rows(
-            store, "SELECT DISTINCT account FROM book_entries WHERE period = ? AND account != 'Kas Operasional'",
-            (period,))}
-        summarized = {r["account"] for r in rows(
-            store, "SELECT DISTINCT account FROM statement_summaries WHERE period_start LIKE ? OR period_end LIKE ?",
-            (f"{period}%", f"{period}%"))}
+        book_accounts = {
+            r["account"]
+            for r in rows(
+                store,
+                "SELECT DISTINCT account FROM book_entries WHERE period = ? AND account != 'Kas Operasional'",
+                (period,),
+            )
+        }
+        summarized = {
+            r["account"]
+            for r in rows(
+                store,
+                "SELECT DISTINCT account FROM statement_summaries WHERE period_start LIKE ? OR period_end LIKE ?",
+                (f"{period}%", f"{period}%"),
+            )
+        }
         for account in sorted(book_accounts - summarized - seen_accounts):
-            missing.append({"account": account,
-                            "message": f"{account}: ada catatan kas tapi belum ada mutasi bank untuk {period}"})
+            missing.append(
+                {
+                    "account": account,
+                    "message": f"{account}: ada catatan kas tapi belum ada mutasi bank untuk {period}",
+                }
+            )
 
-    closing_spans = spans_for(settings.spans_path, closing["run_id"]) if closing else []
-    ingest_spans = spans_for(settings.spans_path, ingest["run_id"]) if ingest else []
+    closing_spans = (
+        spans_for_best(store, settings, closing["run_id"]) if closing else []
+    )
+    ingest_spans = spans_for_best(store, settings, ingest["run_id"]) if ingest else []
     return {
         "period": period,
         "periods": all_periods,
-        "closing": None if closing is None else {
+        "closing": None
+        if closing is None
+        else {
             "run_id": closing["run_id"],
             "period": closing["period"],
             "finished_at": closing["finished_at"],
             "net_profit": closing["net_profit"],
             "status": status,
             "invariants_passed": bool(closing["invariants_passed"]),
-            "verdict_passed": None if closing["verdict_passed"] is None else bool(closing["verdict_passed"]),
+            "verdict_passed": None
+            if closing["verdict_passed"] is None
+            else bool(closing["verdict_passed"]),
             "report": closing["report"],
             "packet_sha256": (packet or {}).get("sha256"),
             "packet_sha256_ok": (packet or {}).get("sha256_ok"),
@@ -298,29 +442,58 @@ def dashboard(store: IngestStore, settings: Settings, period: str | None) -> dic
         "spend_by_category": spend,
         "review": {
             "count": len(pending),
-            "items": [{"id": i["id"], "run_id": i["run_id"], "date": i["date"], "account": i["account"],
-                       "direction": i["direction"], "amount": i["amount"], "description": i["description"],
-                       "suggestion": i["suggestion"], "confidence": i["confidence"], "reason": i["reason"]}
-                      for i in pending[:8]],
+            "items": [
+                {
+                    "id": i["id"],
+                    "run_id": i["run_id"],
+                    "date": i["date"],
+                    "account": i["account"],
+                    "direction": i["direction"],
+                    "amount": i["amount"],
+                    "description": i["description"],
+                    "suggestion": i["suggestion"],
+                    "confidence": i["confidence"],
+                    "reason": i["reason"],
+                }
+                for i in pending[:8]
+            ],
         },
         "completeness": {
             "days": days,
             "missing_statements": missing,
-            "issues_by_code": {code: n for code, n in
-                               ((r["code"], r["n"]) for r in rows(
-                                   store, "SELECT code, COUNT(*) AS n FROM issues WHERE run_id = ? GROUP BY code",
-                                   (ingest["run_id"],))) } if ingest else {},
+            "issues_by_code": {
+                code: n
+                for code, n in (
+                    (r["code"], r["n"])
+                    for r in rows(
+                        store,
+                        "SELECT code, COUNT(*) AS n FROM issues WHERE run_id = ? GROUP BY code",
+                        (ingest["run_id"],),
+                    )
+                )
+            }
+            if ingest
+            else {},
         },
         "runs": {
-            "ingestion": None if ingest is None else {
-                "run_id": ingest["run_id"], "finished_at": ingest["finished_at"],
-                "documents": ingest["n_documents"], "new_documents": ingest["n_new_documents"],
+            "ingestion": None
+            if ingest is None
+            else {
+                "run_id": ingest["run_id"],
+                "finished_at": ingest["finished_at"],
+                "documents": ingest["n_documents"],
+                "new_documents": ingest["n_new_documents"],
                 "issues": ingest["n_issues"],
-            } | span_totals(ingest_spans, settings),
-            "closing": None if closing is None else {
-                "run_id": closing["run_id"], "finished_at": closing["finished_at"],
+            }
+            | span_totals(ingest_spans, settings),
+            "closing": None
+            if closing is None
+            else {
+                "run_id": closing["run_id"],
+                "finished_at": closing["finished_at"],
                 "net_profit": closing["net_profit"],
-            } | span_totals(closing_spans, settings),
+            }
+            | span_totals(closing_spans, settings),
         },
     }
 
@@ -334,8 +507,14 @@ DOC_COUNTS = """
 """
 
 
-def document_list(store: IngestStore, doc_type: str | None, account: str | None, period: str | None,
-                  with_issues: bool | None, query: str | None) -> list[dict]:
+def document_list(
+    store: IngestStore,
+    doc_type: str | None,
+    account: str | None,
+    period: str | None,
+    with_issues: bool | None,
+    query: str | None,
+) -> list[dict]:
     sql = f"""SELECT d.*, r.period AS last_period, {DOC_COUNTS}
               FROM documents d LEFT JOIN runs r ON r.run_id = d.last_run_id WHERE 1 = 1"""
     args: list = []
@@ -356,55 +535,110 @@ def document_list(store: IngestStore, doc_type: str | None, account: str | None,
     if with_issues is not None:
         found = [d for d in found if (d["issue_count"] > 0) == with_issues]
     for document in found:
-        document["name"] = Path(document["path"]).name if document.get("path") else document["id"]
+        document["name"] = (
+            Path(document["path"]).name if document.get("path") else document["id"]
+        )
     return found
 
 
 def document_detail(store: IngestStore, doc_id: str) -> dict | None:
-    found = rows(store, f"SELECT d.*, r.period AS last_period, {DOC_COUNTS} FROM documents d "
-                        f"LEFT JOIN runs r ON r.run_id = d.last_run_id WHERE d.id = ?", (doc_id,))
+    found = rows(
+        store,
+        f"SELECT d.*, r.period AS last_period, {DOC_COUNTS} FROM documents d "
+        f"LEFT JOIN runs r ON r.run_id = d.last_run_id WHERE d.id = ?",
+        (doc_id,),
+    )
     if not found:
         return None
     document = found[0]
-    document["name"] = Path(document["path"]).name if document.get("path") else document["id"]
+    document["name"] = (
+        Path(document["path"]).name if document.get("path") else document["id"]
+    )
     detail: dict = {
         "document": document,
-        "issues": rows(store, "SELECT * FROM issues WHERE doc_id = ? ORDER BY code", (doc_id,)),
-        "bank_lines": rows(store, "SELECT * FROM bank_lines WHERE doc_id = ? ORDER BY posted_at, id", (doc_id,)),
-        "book_entries": rows(store, "SELECT * FROM book_entries WHERE doc_id = ? ORDER BY sheet, row", (doc_id,)),
-        "book_summaries": rows(store, "SELECT * FROM book_summaries WHERE doc_id = ?", (doc_id,)),
+        "issues": rows(
+            store, "SELECT * FROM issues WHERE doc_id = ? ORDER BY code", (doc_id,)
+        ),
+        "bank_lines": rows(
+            store,
+            "SELECT * FROM bank_lines WHERE doc_id = ? ORDER BY posted_at, id",
+            (doc_id,),
+        ),
+        "book_entries": rows(
+            store,
+            "SELECT * FROM book_entries WHERE doc_id = ? ORDER BY sheet, row",
+            (doc_id,),
+        ),
+        "book_summaries": rows(
+            store, "SELECT * FROM book_summaries WHERE doc_id = ?", (doc_id,)
+        ),
         "evidences": rows(store, "SELECT * FROM evidences WHERE doc_id = ?", (doc_id,)),
         "policy": None,
         "policy_chunks": [],
     }
-    summary = rows(store, "SELECT * FROM statement_summaries WHERE doc_id = ?", (doc_id,))
+    summary = rows(
+        store, "SELECT * FROM statement_summaries WHERE doc_id = ?", (doc_id,)
+    )
     if summary:
         statement = summary[0]
-        parsed_out = sum(line["amount"] for line in detail["bank_lines"] if line["direction"] == "out")
-        parsed_in = sum(line["amount"] for line in detail["bank_lines"] if line["direction"] == "in")
+        parsed_out = sum(
+            line["amount"]
+            for line in detail["bank_lines"]
+            if line["direction"] == "out"
+        )
+        parsed_in = sum(
+            line["amount"] for line in detail["bank_lines"] if line["direction"] == "in"
+        )
         closing = statement["opening_balance"] + parsed_in - parsed_out
         detail["statement_summary"] = statement
         detail["statement_checks"] = [
-            {"name": "total_out", "expected": statement["total_out"], "actual": parsed_out,
-             "passed": statement["total_out"] == parsed_out},
-            {"name": "total_in", "expected": statement["total_in"], "actual": parsed_in,
-             "passed": statement["total_in"] == parsed_in},
-            {"name": "closing_balance", "expected": statement["closing_balance"], "actual": closing,
-             "passed": statement["closing_balance"] == closing},
+            {
+                "name": "total_out",
+                "expected": statement["total_out"],
+                "actual": parsed_out,
+                "passed": statement["total_out"] == parsed_out,
+            },
+            {
+                "name": "total_in",
+                "expected": statement["total_in"],
+                "actual": parsed_in,
+                "passed": statement["total_in"] == parsed_in,
+            },
+            {
+                "name": "closing_balance",
+                "expected": statement["closing_balance"],
+                "actual": closing,
+                "passed": statement["closing_balance"] == closing,
+            },
         ]
     policy = rows(store, "SELECT * FROM policy_documents WHERE doc_id = ?", (doc_id,))
     if policy:
         detail["policy"] = policy[0]
         detail["policy_chunks"] = rows(
-            store, "SELECT id, doc_id, title, section, ord, text, embed_model, length(embedding) AS embedding_bytes "
-                   "FROM policy_chunks WHERE doc_id = ? ORDER BY ord", (doc_id,))
+            store,
+            "SELECT id, doc_id, title, section, ord, text, embed_model, length(embedding) AS embedding_bytes "
+            "FROM policy_chunks WHERE doc_id = ? ORDER BY ord",
+            (doc_id,),
+        )
     return detail
 
 
-def ledger_query(store: IngestStore, *, run_id: str | None, period: str | None, account: str | None,
-                 category: str | None, direction: str | None, source: str | None, group: str | None,
-                 query: str | None, min_confidence: float | None, max_confidence: float | None,
-                 limit: int, offset: int) -> dict:
+def ledger_query(
+    store: IngestStore,
+    *,
+    run_id: str | None,
+    period: str | None,
+    account: str | None,
+    category: str | None,
+    direction: str | None,
+    source: str | None,
+    group: str | None,
+    query: str | None,
+    min_confidence: float | None,
+    max_confidence: float | None,
+    limit: int,
+    offset: int,
+) -> dict:
     closing = None
     if run_id:
         found = rows(store, "SELECT * FROM closings WHERE run_id = ?", (run_id,))
@@ -412,13 +646,25 @@ def ledger_query(store: IngestStore, *, run_id: str | None, period: str | None, 
     else:
         closing = latest_closing(store, period)
     if closing is None:
-        return {"run_id": run_id, "period": period, "rows": [], "total": 0, "offset": offset, "limit": limit,
-                "summary": {"count": 0, "total_in": 0, "total_out": 0, "net": 0},
-                "options": {"categories": [], "accounts": [], "sources": [], "groups": []}}
+        return {
+            "run_id": run_id,
+            "period": period,
+            "rows": [],
+            "total": 0,
+            "offset": offset,
+            "limit": limit,
+            "summary": {"count": 0, "total_in": 0, "total_out": 0, "net": 0},
+            "options": {"categories": [], "accounts": [], "sources": [], "groups": []},
+        }
     where = "run_id = ?"
     args: list = [closing["run_id"]]
-    for column, value in (("account", account), ("category", category), ("direction", direction),
-                          ("category_source", source), ("grp", group)):
+    for column, value in (
+        ("account", account),
+        ("category", category),
+        ("direction", direction),
+        ("category_source", source),
+        ("grp", group),
+    ):
         if value:
             where += f" AND {column} = ?"
             args.append(value)
@@ -431,32 +677,68 @@ def ledger_query(store: IngestStore, *, run_id: str | None, period: str | None, 
     if max_confidence is not None:
         where += " AND confidence <= ?"
         args.append(max_confidence)
-    total = rows(store, f"SELECT COUNT(*) AS n, "
-                        f"COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE 0 END), 0) AS total_in, "
-                        f"COALESCE(SUM(CASE WHEN direction = 'out' THEN amount ELSE 0 END), 0) AS total_out "
-                        f"FROM ledger_entries WHERE {where}", tuple(args))[0]
-    found = rows(store, f"SELECT * FROM ledger_entries WHERE {where} ORDER BY date, id LIMIT ? OFFSET ?",
-                 tuple(args + [limit, offset]))
+    total = rows(
+        store,
+        f"SELECT COUNT(*) AS n, "
+        f"COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE 0 END), 0) AS total_in, "
+        f"COALESCE(SUM(CASE WHEN direction = 'out' THEN amount ELSE 0 END), 0) AS total_out "
+        f"FROM ledger_entries WHERE {where}",
+        tuple(args),
+    )[0]
+    found = rows(
+        store,
+        f"SELECT * FROM ledger_entries WHERE {where} ORDER BY date, id LIMIT ? OFFSET ?",
+        tuple(args + [limit, offset]),
+    )
     for entry in found:
         entry["evidence_ids"] = json.loads(entry.get("evidence_ids") or "[]")
     options = {
-        "categories": [r["category"] for r in rows(
-            store, "SELECT DISTINCT category FROM ledger_entries WHERE run_id = ? ORDER BY category",
-            (closing["run_id"],))],
-        "accounts": [r["account"] for r in rows(
-            store, "SELECT DISTINCT account FROM ledger_entries WHERE run_id = ? ORDER BY account",
-            (closing["run_id"],))],
-        "sources": [r["category_source"] for r in rows(
-            store, "SELECT DISTINCT category_source FROM ledger_entries WHERE run_id = ? ORDER BY category_source",
-            (closing["run_id"],))],
-        "groups": [r["grp"] for r in rows(
-            store, "SELECT DISTINCT grp FROM ledger_entries WHERE run_id = ? ORDER BY grp", (closing["run_id"],))],
+        "categories": [
+            r["category"]
+            for r in rows(
+                store,
+                "SELECT DISTINCT category FROM ledger_entries WHERE run_id = ? ORDER BY category",
+                (closing["run_id"],),
+            )
+        ],
+        "accounts": [
+            r["account"]
+            for r in rows(
+                store,
+                "SELECT DISTINCT account FROM ledger_entries WHERE run_id = ? ORDER BY account",
+                (closing["run_id"],),
+            )
+        ],
+        "sources": [
+            r["category_source"]
+            for r in rows(
+                store,
+                "SELECT DISTINCT category_source FROM ledger_entries WHERE run_id = ? ORDER BY category_source",
+                (closing["run_id"],),
+            )
+        ],
+        "groups": [
+            r["grp"]
+            for r in rows(
+                store,
+                "SELECT DISTINCT grp FROM ledger_entries WHERE run_id = ? ORDER BY grp",
+                (closing["run_id"],),
+            )
+        ],
     }
     return {
-        "run_id": closing["run_id"], "period": closing["period"], "rows": found,
-        "total": total["n"], "offset": offset, "limit": limit,
-        "summary": {"count": total["n"], "total_in": total["total_in"], "total_out": total["total_out"],
-                    "net": total["total_in"] - total["total_out"]},
+        "run_id": closing["run_id"],
+        "period": closing["period"],
+        "rows": found,
+        "total": total["n"],
+        "offset": offset,
+        "limit": limit,
+        "summary": {
+            "count": total["n"],
+            "total_in": total["total_in"],
+            "total_out": total["total_out"],
+            "net": total["total_in"] - total["total_out"],
+        },
         "options": options,
     }
 
@@ -471,8 +753,14 @@ def runs_list(store: IngestStore, period: str | None) -> list[dict]:
     sql += " ORDER BY r.finished_at DESC"
     found = rows(store, sql, args)
     for run in found:
-        run["issues_by_code"] = {r["code"]: r["n"] for r in rows(
-            store, "SELECT code, COUNT(*) AS n FROM issues WHERE run_id = ? GROUP BY code", (run["run_id"],))}
+        run["issues_by_code"] = {
+            r["code"]: r["n"]
+            for r in rows(
+                store,
+                "SELECT code, COUNT(*) AS n FROM issues WHERE run_id = ? GROUP BY code",
+                (run["run_id"],),
+            )
+        }
     return found
 
 
@@ -480,33 +768,60 @@ def run_detail(store: IngestStore, run_id: str) -> dict | None:
     found = rows(store, "SELECT * FROM runs WHERE run_id = ?", (run_id,))
     if not found:
         return None
-    documents = rows(store, f"SELECT d.*, {DOC_COUNTS} FROM documents d WHERE d.last_run_id = ? "
-                            f"ORDER BY d.doc_type, d.id", (run_id,))
+    documents = rows(
+        store,
+        f"SELECT d.*, {DOC_COUNTS} FROM documents d WHERE d.last_run_id = ? "
+        f"ORDER BY d.doc_type, d.id",
+        (run_id,),
+    )
     for document in documents:
-        document["name"] = Path(document["path"]).name if document.get("path") else document["id"]
-    return {"run": found[0], "issues": run_issues(store, run_id), "documents": documents}
+        document["name"] = (
+            Path(document["path"]).name if document.get("path") else document["id"]
+        )
+    return {
+        "run": found[0],
+        "issues": run_issues(store, run_id),
+        "documents": documents,
+    }
 
 
 def closings_list(store: IngestStore) -> list[dict]:
     pending = pending_by_run(store)
     found = rows(store, "SELECT * FROM closings ORDER BY period DESC, finished_at DESC")
-    result = [{
-        "run_id": row["run_id"], "period": row["period"], "finished_at": row["finished_at"],
-        "net_profit": row["net_profit"], "invariants_passed": bool(row["invariants_passed"]),
-        "verdict_passed": None if row["verdict_passed"] is None else bool(row["verdict_passed"]),
-        "status": closing_status(row, pending.get(row["run_id"], 0)),
-        "pending_review": pending.get(row["run_id"], 0),
-    } for row in found]
+    result = [
+        {
+            "run_id": row["run_id"],
+            "period": row["period"],
+            "finished_at": row["finished_at"],
+            "net_profit": row["net_profit"],
+            "invariants_passed": bool(row["invariants_passed"]),
+            "verdict_passed": None
+            if row["verdict_passed"] is None
+            else bool(row["verdict_passed"]),
+            "status": closing_status(row, pending.get(row["run_id"], 0)),
+            "pending_review": pending.get(row["run_id"], 0),
+        }
+        for row in found
+    ]
     known = {row["run_id"] for row in found}
     for run_id, count in pending.items():
         if run_id in known:
             continue
-        items = rows(store, "SELECT period FROM review_items WHERE run_id = ? LIMIT 1", (run_id,))
-        result.append({
-            "run_id": run_id, "period": items[0]["period"] if items else None, "finished_at": None,
-            "net_profit": None, "invariants_passed": None, "verdict_passed": None,
-            "status": "waiting_review", "pending_review": count,
-        })
+        items = rows(
+            store, "SELECT period FROM review_items WHERE run_id = ? LIMIT 1", (run_id,)
+        )
+        result.append(
+            {
+                "run_id": run_id,
+                "period": items[0]["period"] if items else None,
+                "finished_at": None,
+                "net_profit": None,
+                "invariants_passed": None,
+                "verdict_passed": None,
+                "status": "waiting_review",
+                "pending_review": count,
+            }
+        )
     return result
 
 
@@ -525,36 +840,61 @@ def closing_detail(store: IngestStore, run_id: str) -> dict | None:
     if pnl is not None:
         pnl = pnl | {
             "total_income": pnl["revenue"] + pnl["other_income"],
-            "total_expenses": pnl["cogs"] + pnl["opex"] + pnl["other_expense"] + pnl["tax"],
+            "total_expenses": pnl["cogs"]
+            + pnl["opex"]
+            + pnl["other_expense"]
+            + pnl["tax"],
         }
     return {
         "run_id": run_id,
         "period": period,
-        "closing": None if closing is None else {
-            "run_id": closing["run_id"], "period": closing["period"], "finished_at": closing["finished_at"],
-            "net_profit": closing["net_profit"], "invariants_passed": bool(closing["invariants_passed"]),
-            "verdict_passed": None if closing["verdict_passed"] is None else bool(closing["verdict_passed"]),
-            "status": closing_status(closing, pending), "report": closing["report"],
+        "closing": None
+        if closing is None
+        else {
+            "run_id": closing["run_id"],
+            "period": closing["period"],
+            "finished_at": closing["finished_at"],
+            "net_profit": closing["net_profit"],
+            "invariants_passed": bool(closing["invariants_passed"]),
+            "verdict_passed": None
+            if closing["verdict_passed"] is None
+            else bool(closing["verdict_passed"]),
+            "status": closing_status(closing, pending),
+            "report": closing["report"],
             "packet_path": closing["packet_path"],
         },
         "pnl": pnl,
         "invariants": (packet or {}).get("invariants") or [],
         "verdict": (packet or {}).get("verdict"),
         "report": (packet or {}).get("report") or (closing or {}).get("report"),
-        "packet": None if packet is None else {
-            "sha256": packet.get("sha256"), "sha256_ok": packet.get("sha256_ok"),
-            "created_at": packet.get("created_at"), "artifacts": packet.get("artifacts") or [],
+        "packet": None
+        if packet is None
+        else {
+            "sha256": packet.get("sha256"),
+            "sha256_ok": packet.get("sha256_ok"),
+            "created_at": packet.get("created_at"),
+            "artifacts": packet.get("artifacts") or [],
         },
         "transactions": transactions,
         "issues": issues,
         "review": {
-            "items": [{
-                "id": item["id"], "date": item["date"], "account": item["account"],
-                "direction": item["direction"], "amount": item["amount"], "description": item["description"],
-                "notes": parse_notes(item["notes"]), "suggestion": item["suggestion"],
-                "confidence": item["confidence"], "reason": item["reason"], "status": item["status"],
-                "answered_category": item["answered_category"],
-            } for item in items],
+            "items": [
+                {
+                    "id": item["id"],
+                    "date": item["date"],
+                    "account": item["account"],
+                    "direction": item["direction"],
+                    "amount": item["amount"],
+                    "description": item["description"],
+                    "notes": parse_notes(item["notes"]),
+                    "suggestion": item["suggestion"],
+                    "confidence": item["confidence"],
+                    "reason": item["reason"],
+                    "status": item["status"],
+                    "answered_category": item["answered_category"],
+                }
+                for item in items
+            ],
             "pending": pending,
         },
     }
@@ -569,21 +909,40 @@ def review_payload(store: IngestStore, run_id: str) -> dict | None:
     return {
         "run_id": run_id,
         "period": closing["period"] if closing else items[0]["period"],
-        "closing_status": closing_status(closing, sum(1 for i in items if i["status"] == "pending")),
-        "categories": [{"name": category.name, "group": category.group, "direction": category.direction,
-                        "threshold": category.threshold} for category in CATEGORIES],
-        "items": [{
-            "id": item["id"], "date": item["date"], "account": item["account"],
-            "direction": item["direction"], "amount": item["amount"], "description": item["description"],
-            "notes": parse_notes(item["notes"]), "suggestion": item["suggestion"],
-            "confidence": item["confidence"], "reason": item["reason"], "status": item["status"],
-            "answered_category": item["answered_category"],
-        } for item in items],
+        "closing_status": closing_status(
+            closing, sum(1 for i in items if i["status"] == "pending")
+        ),
+        "categories": [
+            {
+                "name": category.name,
+                "group": category.group,
+                "direction": category.direction,
+                "threshold": category.threshold,
+            }
+            for category in CATEGORIES
+        ],
+        "items": [
+            {
+                "id": item["id"],
+                "date": item["date"],
+                "account": item["account"],
+                "direction": item["direction"],
+                "amount": item["amount"],
+                "description": item["description"],
+                "notes": parse_notes(item["notes"]),
+                "suggestion": item["suggestion"],
+                "confidence": item["confidence"],
+                "reason": item["reason"],
+                "status": item["status"],
+                "answered_category": item["answered_category"],
+            }
+            for item in items
+        ],
     }
 
 
-def trace_payload(path: str, run_id: str, settings: Settings) -> dict:
-    spans = spans_for(path, run_id)
+def trace_payload(store: IngestStore, run_id: str, settings: Settings) -> dict:
+    spans = spans_for_best(store, settings, run_id)
     return {
         "run_id": run_id,
         "spans": spans,
@@ -599,14 +958,24 @@ def bank_line_detail(store: IngestStore, line_id: str) -> dict | None:
         return None
     line = found[0]
     documents = rows(store, "SELECT * FROM documents WHERE id = ?", (line["doc_id"],))
-    summary = rows(store, "SELECT * FROM statement_summaries WHERE doc_id = ?", (line["doc_id"],))
-    entries = rows(store, """SELECT l.*, c.finished_at FROM ledger_entries l
+    summary = rows(
+        store, "SELECT * FROM statement_summaries WHERE doc_id = ?", (line["doc_id"],)
+    )
+    entries = rows(
+        store,
+        """SELECT l.*, c.finished_at FROM ledger_entries l
                              JOIN closings c ON c.run_id = l.run_id
-                             WHERE l.bank_line_id = ? ORDER BY c.finished_at DESC LIMIT 20""", (line_id,))
+                             WHERE l.bank_line_id = ? ORDER BY c.finished_at DESC LIMIT 20""",
+        (line_id,),
+    )
     for entry in entries:
         entry["evidence_ids"] = json.loads(entry.get("evidence_ids") or "[]")
-    return {"bank_line": line, "document": documents[0] if documents else None,
-            "statement_summary": summary[0] if summary else None, "ledger_entries": entries}
+    return {
+        "bank_line": line,
+        "document": documents[0] if documents else None,
+        "statement_summary": summary[0] if summary else None,
+        "ledger_entries": entries,
+    }
 
 
 def evidence_detail(store: IngestStore, evidence_id: str) -> dict | None:
@@ -614,46 +983,92 @@ def evidence_detail(store: IngestStore, evidence_id: str) -> dict | None:
     if not found:
         return None
     evidence = found[0]
-    documents = rows(store, "SELECT * FROM documents WHERE id = ?", (evidence["doc_id"],))
-    entries = rows(store, """SELECT l.*, c.finished_at FROM ledger_entries l
+    documents = rows(
+        store, "SELECT * FROM documents WHERE id = ?", (evidence["doc_id"],)
+    )
+    entries = rows(
+        store,
+        """SELECT l.*, c.finished_at FROM ledger_entries l
                              JOIN closings c ON c.run_id = l.run_id
                              WHERE l.evidence_ids LIKE ? ORDER BY c.finished_at DESC LIMIT 20""",
-                   (f'%"{evidence_id}"%',))
+        (f'%"{evidence_id}"%',),
+    )
     for entry in entries:
         entry["evidence_ids"] = json.loads(entry.get("evidence_ids") or "[]")
-    return {"evidence": evidence, "document": documents[0] if documents else None, "ledger_entries": entries}
+    return {
+        "evidence": evidence,
+        "document": documents[0] if documents else None,
+        "ledger_entries": entries,
+    }
 
 
 def today_period() -> str:
     return date.today().strftime("%Y-%m")
 
 
-def chat_run_usage(spans_path: str, run_id: str) -> dict:
-    llm = [span for span in spans_for(spans_path, run_id) if span.get("kind") == "LLM"]
-    tokens_in = sum(int(span["attributes"].get("llm.token_count.prompt") or 0) for span in llm)
-    tokens_out = sum(int(span["attributes"].get("llm.token_count.completion") or 0) for span in llm)
-    return {"tokens_in": tokens_in, "tokens_out": tokens_out, "tokens_total": tokens_in + tokens_out,
-            "calls": len(llm)}
+def chat_run_usage(store: IngestStore, run_id: str, spans_path: str = "") -> dict:
+    spans = spans_for_store(store, run_id) or (
+        spans_for(spans_path, run_id) if spans_path else []
+    )
+    llm = [span for span in spans if span.get("kind") == "LLM"]
+    tokens_in = sum(
+        int(span["attributes"].get("llm.token_count.prompt") or 0) for span in llm
+    )
+    tokens_out = sum(
+        int(span["attributes"].get("llm.token_count.completion") or 0) for span in llm
+    )
+    return {
+        "tokens_in": tokens_in,
+        "tokens_out": tokens_out,
+        "tokens_total": tokens_in + tokens_out,
+        "calls": len(llm),
+    }
 
 
 def quota_state(store: IngestStore, settings: Settings) -> dict:
-    daily_limit = int(setting(store, "chat_daily_tokens", str(settings.chat_daily_tokens)) or 0)
-    weekly_limit = int(setting(store, "chat_weekly_tokens", str(settings.chat_weekly_tokens)) or 0)
+    daily_limit = int(
+        setting(store, "chat_daily_tokens", str(settings.chat_daily_tokens)) or 0
+    )
+    weekly_limit = int(
+        setting(store, "chat_weekly_tokens", str(settings.chat_weekly_tokens)) or 0
+    )
     today = date.today()
     week_start = today - timedelta(days=today.weekday())
-    daily_used = rows(store, """SELECT COALESCE(SUM(tokens_in + tokens_out), 0) AS used FROM chat_messages
-                                WHERE role = 'assistant' AND usage_day = ?""", (today.isoformat(),))[0]["used"]
-    weekly_used = rows(store, """SELECT COALESCE(SUM(tokens_in + tokens_out), 0) AS used FROM chat_messages
-                                 WHERE role = 'assistant' AND usage_day >= ?""", (week_start.isoformat(),))[0]["used"]
+    daily_used = rows(
+        store,
+        """SELECT COALESCE(SUM(tokens_in + tokens_out), 0) AS used FROM chat_messages
+                                WHERE role = 'assistant' AND usage_day = ?""",
+        (today.isoformat(),),
+    )[0]["used"]
+    weekly_used = rows(
+        store,
+        """SELECT COALESCE(SUM(tokens_in + tokens_out), 0) AS used FROM chat_messages
+                                 WHERE role = 'assistant' AND usage_day >= ?""",
+        (week_start.isoformat(),),
+    )[0]["used"]
     return {
         "day": today.isoformat(),
         "week_start": week_start.isoformat(),
-        "daily": {"limit": daily_limit, "used": int(daily_used),
-                  "remaining": None if daily_limit <= 0 else max(0, daily_limit - int(daily_used)),
-                  "percent": 0 if daily_limit <= 0 else min(100, round(int(daily_used) / daily_limit * 100, 1))},
-        "weekly": {"limit": weekly_limit, "used": int(weekly_used),
-                   "remaining": None if weekly_limit <= 0 else max(0, weekly_limit - int(weekly_used)),
-                   "percent": 0 if weekly_limit <= 0 else min(100, round(int(weekly_used) / weekly_limit * 100, 1))},
+        "daily": {
+            "limit": daily_limit,
+            "used": int(daily_used),
+            "remaining": None
+            if daily_limit <= 0
+            else max(0, daily_limit - int(daily_used)),
+            "percent": 0
+            if daily_limit <= 0
+            else min(100, round(int(daily_used) / daily_limit * 100, 1)),
+        },
+        "weekly": {
+            "limit": weekly_limit,
+            "used": int(weekly_used),
+            "remaining": None
+            if weekly_limit <= 0
+            else max(0, weekly_limit - int(weekly_used)),
+            "percent": 0
+            if weekly_limit <= 0
+            else min(100, round(int(weekly_used) / weekly_limit * 100, 1)),
+        },
     }
 
 

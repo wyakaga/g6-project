@@ -32,7 +32,7 @@ export default function TracePage() {
     if (!runId) return;
     setLoading(true);
     setError(null);
-    api<TraceResponse>(`/api/v1/trace/${runId}`)
+    api<TraceResponse>(`/api/v1/runs/${runId}/trace`)
       .then(setTrace)
       .catch((err) => {
         if (err instanceof ApiError && err.status === 404) {

@@ -11,7 +11,7 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor, SimpleSpanProcess
 from opentelemetry.sdk.trace.id_generator import RandomIdGenerator
 from opentelemetry.trace.status import Status, StatusCode
 
-from app.observability.span_export import SqliteSpanExporter
+from app.observability.span_export import SqliteSpanExporter, TableSpanExporter
 
 
 MAX_TRACE_CHARS = 20000
@@ -21,9 +21,16 @@ _RUN_ID: ContextVar[str | None] = ContextVar("ctb_run_id", default=None)
 
 
 def trace_text(value) -> str:
-    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
+    text = (
+        value
+        if isinstance(value, str)
+        else json.dumps(value, ensure_ascii=False, default=str)
+    )
     if len(text) > MAX_TRACE_CHARS:
-        return text[:MAX_TRACE_CHARS] + f"... [{len(text) - MAX_TRACE_CHARS} chars truncated]"
+        return (
+            text[:MAX_TRACE_CHARS]
+            + f"... [{len(text) - MAX_TRACE_CHARS} chars truncated]"
+        )
     return text
 
 
@@ -36,15 +43,23 @@ def message_text(content) -> str:
             parts.append(part.get("text", ""))
         elif part.get("type") == "image_url":
             url = (part.get("image_url") or {}).get("url", "")
-            parts.append(f"[image {url.split(';')[0].removeprefix('data:')}, {len(url) * 3 // 4} bytes]")
+            parts.append(
+                f"[image {url.split(';')[0].removeprefix('data:')}, {len(url) * 3 // 4} bytes]"
+            )
     return "\n".join(parts)
 
 
 def record_llm_input(span, messages: list[dict], **params) -> None:
-    clean = [{"role": m.get("role", "user"), "content": message_text(m.get("content"))} for m in messages]
+    clean = [
+        {"role": m.get("role", "user"), "content": message_text(m.get("content"))}
+        for m in messages
+    ]
     for index, message in enumerate(clean):
         span.set_attribute(f"llm.input_messages.{index}.message.role", message["role"])
-        span.set_attribute(f"llm.input_messages.{index}.message.content", trace_text(message["content"]))
+        span.set_attribute(
+            f"llm.input_messages.{index}.message.content",
+            trace_text(message["content"]),
+        )
     span.set_attribute("input.value", trace_text(clean))
     span.set_attribute("input.mime_type", "application/json")
     if params:
@@ -68,8 +83,13 @@ def record_io(span, inputs: dict, outputs: dict) -> None:
 
 
 def ctb_values(attributes, skip=()) -> dict:
-    return {k.removeprefix("ctb."): v for k, v in dict(attributes or {}).items()
-            if k.startswith("ctb.") and k not in HIDDEN_ATTRS and k not in skip}
+    return {
+        k.removeprefix("ctb."): v
+        for k, v in dict(attributes or {}).items()
+        if k.startswith("ctb.") and k not in HIDDEN_ATTRS and k not in skip
+    }
+
+
 _NEXT_TRACE_ID: ContextVar[int | None] = ContextVar("ctb_next_trace_id", default=None)
 
 
@@ -101,12 +121,14 @@ class Phoenix:
         batch: bool = True,
         headers: dict[str, str] | None = None,
         spans_path: str | None = None,
+        span_store=None,
     ):
         self.endpoint = endpoint
         self.service = service
         self.batch = batch
         self.headers = headers
         self.spans_path = spans_path
+        self.span_store = span_store
 
         self._provider = TracerProvider(
             resource=Resource.create({"service.name": self.service}),
@@ -123,6 +145,10 @@ class Phoenix:
         if spans_path:
             self._provider.add_span_processor(
                 SimpleSpanProcessor(SqliteSpanExporter(spans_path))
+            )
+        if span_store is not None:
+            self._provider.add_span_processor(
+                SimpleSpanProcessor(TableSpanExporter(span_store))
             )
 
         self._tracer = self._provider.get_tracer(service)
@@ -188,13 +214,13 @@ class Phoenix:
         return self._span(name, "GUARDRAIL", passed=passed, **attrs)
 
     def llm(
-            self,
-            name: str,
-            model: str,
-            tokens_in: int,
-            tokens_cached: int,
-            tokens_out: int,
-            **attrs,
+        self,
+        name: str,
+        model: str,
+        tokens_in: int,
+        tokens_cached: int,
+        tokens_out: int,
+        **attrs,
     ):
         return self._span(
             name,
@@ -222,13 +248,15 @@ class Phoenix:
 
         if model and tokens:
             tokens_in, tokens_cached, tokens_out = tokens
-            a.update({
-                "llm.model_name": model,
-                "llm.token_count.prompt": tokens_in,
-                "llm.token_count.prompt_details.cache_read": tokens_cached,
-                "llm.token_count.completion": tokens_out,
-                "llm.token_count.total": tokens_in + tokens_out,
-            })
+            a.update(
+                {
+                    "llm.model_name": model,
+                    "llm.token_count.prompt": tokens_in,
+                    "llm.token_count.prompt_details.cache_read": tokens_cached,
+                    "llm.token_count.completion": tokens_out,
+                    "llm.token_count.total": tokens_in + tokens_out,
+                }
+            )
 
         for k, v in kw.items():
             if v is None:
