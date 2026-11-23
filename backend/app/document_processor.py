@@ -271,15 +271,11 @@ def process_excel(file_bytes: bytes, filename: str) -> dict[str, Any]:
                 for r in rows_data[:50]:
                     table_lines.append(" | ".join(r))
                 if len(rows_data) > 50:
-                    table_lines.append(
-                        f"... (dan {len(rows_data) - 50} baris lainnya)"
-                    )
+                    table_lines.append(f"... (dan {len(rows_data) - 50} baris lainnya)")
                 text_summaries.append("\n".join(table_lines))
 
         full_text = (
-            "\n\n".join(text_summaries)
-            if text_summaries
-            else "(File Excel kosong)"
+            "\n\n".join(text_summaries) if text_summaries else "(File Excel kosong)"
         )
 
         return {
@@ -340,9 +336,7 @@ def process_document(file_bytes: bytes, filename: str) -> dict[str, Any]:
                 for i, page in enumerate(doc):
                     txt = page.get_text() or ""
                     if txt.strip():
-                        pages_text.append(
-                            f"--- Halaman {i + 1} ---\n{txt.strip()}"
-                        )
+                        pages_text.append(f"--- Halaman {i + 1} ---\n{txt.strip()}")
                     for img_info in page.get_images():
                         try:
                             base_img = doc.extract_image(img_info[0])
@@ -362,9 +356,7 @@ def process_document(file_bytes: bytes, filename: str) -> dict[str, Any]:
                     try:
                         txt = p.extract_text() or ""
                         if txt.strip():
-                            pages_text.append(
-                                f"--- Halaman {i + 1} ---\n{txt.strip()}"
-                            )
+                            pages_text.append(f"--- Halaman {i + 1} ---\n{txt.strip()}")
                     except Exception as text_err:
                         logger.debug("Failed to read page text: %s", text_err)
                     try:
@@ -445,9 +437,7 @@ async def process_uploaded_file(file: UploadFile) -> dict[str, Any]:
         )
 
     if ext in IMAGE_EXTENSIONS or content_type.startswith("image/"):
-        mime_type = (
-            content_type if content_type.startswith("image/") else "image/jpeg"
-        )
+        mime_type = content_type if content_type.startswith("image/") else "image/jpeg"
         extracted_data = process_image(file_bytes, mime_type)
         return {
             "status": "success",
