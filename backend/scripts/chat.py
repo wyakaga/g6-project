@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.chatbot.runner import ask
 from app.engine_settings import phoenix_headers, settings
 from app.ingestion.store import IngestStore
+from app.ledger.repository import ensure_schema
 from app.observability.tracing import Phoenix
 from app.llm.factory import build_embedder, build_judge, build_llm
 
@@ -42,6 +43,7 @@ with ExitStack() as stack:
         )
     )
     store = stack.enter_context(IngestStore(args.db))
+    ensure_schema(store)
     llm = build_llm(store, enabled=not args.no_llm)
     judge = build_judge(store, enabled=not (args.no_llm or args.no_jev))
     embedder = build_embedder()

@@ -20,6 +20,7 @@ from app.closing.runner import (
 )
 from app.engine_settings import phoenix_headers, settings
 from app.ingestion.store import IngestStore
+from app.ledger.repository import ensure_schema
 from app.observability.tracing import Phoenix
 from app.llm.factory import build_judge, build_llm
 
@@ -80,6 +81,7 @@ with ExitStack() as stack:
         )
     )
     store = stack.enter_context(IngestStore(args.db))
+    ensure_schema(store)
     checkpointer = checkpointer_for(stack, args.db, args.checkpoints)
     llm = build_llm(store, enabled=not args.no_llm)
     judge = build_judge(store, enabled=not (args.no_llm or args.no_jev))

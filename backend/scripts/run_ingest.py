@@ -19,6 +19,7 @@ from app.ingestion.runner import (
     run_ingestion,
 )
 from app.ingestion.store import IngestStore
+from app.ledger.repository import ensure_schema
 from app.observability.tracing import Phoenix
 from app.llm.factory import build_embedder, build_llm
 
@@ -95,6 +96,8 @@ with ExitStack() as stack:
         )
     )
     store = stack.enter_context(IngestStore(args.db)) if args.db else None
+    if store is not None:
+        ensure_schema(store)
     checkpointer = (
         checkpointer_for(stack, args.db, args.checkpoints) if args.checkpoints else None
     )
