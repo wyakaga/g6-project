@@ -63,6 +63,7 @@ convention = "google"
 "app/engine_settings.py" = ["ALL"]
 "app/domain.py" = ["ALL"]
 "tests/engine/**" = ["ALL"]
+"scripts/**" = ["T201"]
 "tests/**" = [
   "S101",   # Use of assert detected
   "ANN",    # Relax annotations for test functions

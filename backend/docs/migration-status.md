@@ -17,6 +17,8 @@ Target: `g6-project`, branch `feat/close-the-books-migration`.
 - `IngestStore` supports both SQLite (tests) and PostgreSQL (psycopg compatibility layer,
   `ON CONFLICT` upserts, explicit transactions).
 - Alembic revision `0001_engine_schema` creates the engine tables.
+- User accounts live in the `users` table with argon2 hashes; `scripts/create_user.py`
+  seeds the first reviewer. Env passwords remain a bootstrap fallback.
 - Engine test suite moved to `tests/engine` and green against SQLite; Postgres smoke run
   covered ingestion + closing.
 - Frontend routes added: `/dashboard`, `/upload`, `/documents`, `/closings`,
@@ -34,6 +36,8 @@ Target: `g6-project`, branch `feat/close-the-books-migration`.
   `PostgresSaver` remains.
 - Spans are mirrored into SQLite `spans.db` for the Trace page; writing them to
   `audit_spans` remains.
+- Users are stored in the `users` table with argon2 hashes; env-password login remains as
+  a bootstrap fallback. A user-management UI has not been built.
 - RapidOCR is an optional adapter and is not installed. Receipt photos need the vision path
   wired before production use.
 - `document_processor.py` remains for the legacy `/api/v1/ingest/upload` endpoint; it is not

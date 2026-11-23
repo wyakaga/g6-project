@@ -96,6 +96,14 @@ CREATE TABLE IF NOT EXISTS app_settings (
     value TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('reviewer', 'data_steward', 'data_manager')),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_chat_messages_session ON chat_messages(session_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_chat_messages_day ON chat_messages(usage_day);
 """
@@ -117,20 +125,49 @@ def load_period(store: IngestStore, period: str) -> dict:
     ensure_schema(store)
     like = f"{period}%"
     chat = [
-        {"id": r["id"], "doc_id": None, "account": r["account"] or "Kas Operasional", "date": r["date"],
-         "direction": r["direction"], "amount": r["amount"], "description": f"[chat] {r['description']}",
-         "category": r["category"], "row": 0, "period": period}
-        for r in rows(store, "SELECT * FROM chat_entries WHERE date LIKE ? "
-                             "AND status IN ('pending', 'possible_duplicate', 'confirmed')", (like,))
+        {
+            "id": r["id"],
+            "doc_id": None,
+            "account": r["account"] or "Kas Operasional",
+            "date": r["date"],
+            "direction": r["direction"],
+            "amount": r["amount"],
+            "description": f"[chat] {r['description']}",
+            "category": r["category"],
+            "row": 0,
+            "period": period,
+        }
+        for r in rows(
+            store,
+            "SELECT * FROM chat_entries WHERE date LIKE ? "
+            "AND status IN ('pending', 'possible_duplicate', 'confirmed')",
+            (like,),
+        )
     ]
     return {
-        "bank_lines": rows(store, "SELECT * FROM bank_lines WHERE posted_at LIKE ? ORDER BY account, id", (like,)),
+        "bank_lines": rows(
+            store,
+            "SELECT * FROM bank_lines WHERE posted_at LIKE ? ORDER BY account, id",
+            (like,),
+        ),
         "statement_summaries": rows(
-            store, "SELECT * FROM statement_summaries WHERE period_start LIKE ? OR period_end LIKE ?", (like, like)),
-        "book_entries": rows(store, "SELECT * FROM book_entries WHERE period = ? ORDER BY account, row",
-                             (period,)) + chat,
-        "evidences": rows(store, "SELECT * FROM evidences WHERE date LIKE ? OR date IS NULL", (like,)),
-        "rules": {r["pattern"]: r["category"] for r in rows(store, "SELECT * FROM category_rules")},
+            store,
+            "SELECT * FROM statement_summaries WHERE period_start LIKE ? OR period_end LIKE ?",
+            (like, like),
+        ),
+        "book_entries": rows(
+            store,
+            "SELECT * FROM book_entries WHERE period = ? ORDER BY account, row",
+            (period,),
+        )
+        + chat,
+        "evidences": rows(
+            store, "SELECT * FROM evidences WHERE date LIKE ? OR date IS NULL", (like,)
+        ),
+        "rules": {
+            r["pattern"]: r["category"]
+            for r in rows(store, "SELECT * FROM category_rules")
+        },
     }
 
 
@@ -142,11 +179,13 @@ def save_rules(store: IngestStore, rules: dict[str, str]) -> None:
                 """INSERT INTO category_rules (pattern, category, created_at) VALUES (?, ?, ?)
                    ON CONFLICT (pattern) DO UPDATE SET
                        category = excluded.category, created_at = excluded.created_at""",
-                [(pattern, category, now()) for pattern, category in rules.items()])
+                [(pattern, category, now()) for pattern, category in rules.items()],
+            )
         else:
             store.connection.executemany(
                 "INSERT OR REPLACE INTO category_rules VALUES (?, ?, ?)",
-                [(pattern, category, now()) for pattern, category in rules.items()])
+                [(pattern, category, now()) for pattern, category in rules.items()],
+            )
 
 
 def save_closing(store: IngestStore, state: dict) -> None:
@@ -157,10 +196,17 @@ def save_closing(store: IngestStore, state: dict) -> None:
     with store.lock, store.connection:
         c = store.connection
         c.execute("DELETE FROM ledger_entries WHERE run_id = ?", (state["run_id"],))
-        values = (state["run_id"], state["period"], now(), pnl.get("net_profit"), json.dumps(pnl),
-                  int(all(i["passed"] for i in invariants)),
-                  None if verdict is None else int(verdict["passed"]),
-                  state.get("packet_path"), state.get("report"))
+        values = (
+            state["run_id"],
+            state["period"],
+            now(),
+            pnl.get("net_profit"),
+            json.dumps(pnl),
+            int(all(i["passed"] for i in invariants)),
+            None if verdict is None else int(verdict["passed"]),
+            state.get("packet_path"),
+            state.get("report"),
+        )
         if store.dialect == "postgres":
             c.execute(
                 """INSERT INTO closings (run_id, period, finished_at, net_profit, pnl,
@@ -175,23 +221,65 @@ def save_closing(store: IngestStore, state: dict) -> None:
                 values,
             )
         else:
-            c.execute("INSERT OR REPLACE INTO closings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", values)
+            c.execute(
+                "INSERT OR REPLACE INTO closings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                values,
+            )
         c.executemany(
             "INSERT INTO ledger_entries VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [(e["id"], state["run_id"], state["period"], e["date"], e["account"], e["direction"], e["amount"],
-              e["category"], e["group"], e["description"], e["category_source"], e["confidence"],
-              json.dumps(e["evidence_ids"]), e["bank_line_id"]) for e in state.get("ledger", [])],
+            [
+                (
+                    e["id"],
+                    state["run_id"],
+                    state["period"],
+                    e["date"],
+                    e["account"],
+                    e["direction"],
+                    e["amount"],
+                    e["category"],
+                    e["group"],
+                    e["description"],
+                    e["category_source"],
+                    e["confidence"],
+                    json.dumps(e["evidence_ids"]),
+                    e["bank_line_id"],
+                )
+                for e in state.get("ledger", [])
+            ],
         )
 
 
-def save_review_items(store: IngestStore, run_id: str, period: str, items: list[dict], status: str = "pending") -> None:
+def save_review_items(
+    store: IngestStore,
+    run_id: str,
+    period: str,
+    items: list[dict],
+    status: str = "pending",
+) -> None:
     ensure_schema(store)
     if not items:
         return
     stamp = now()
-    rows = [(run_id, i["id"], period, i.get("date"), i.get("account"), i["direction"], i["amount"],
-             i["description"], json.dumps(i.get("notes") or []), i["suggestion"],
-             i.get("confidence") or 0.0, i.get("reason"), status, None, stamp) for i in items]
+    rows = [
+        (
+            run_id,
+            i["id"],
+            period,
+            i.get("date"),
+            i.get("account"),
+            i["direction"],
+            i["amount"],
+            i["description"],
+            json.dumps(i.get("notes") or []),
+            i["suggestion"],
+            i.get("confidence") or 0.0,
+            i.get("reason"),
+            status,
+            None,
+            stamp,
+        )
+        for i in items
+    ]
     with store.lock, store.connection:
         if store.dialect == "postgres":
             store.connection.executemany(
@@ -220,13 +308,19 @@ def save_review_items(store: IngestStore, run_id: str, period: str, items: list[
             )
 
 
-def answer_review_items(store: IngestStore, run_id: str, answers: dict[str, str]) -> None:
+def answer_review_items(
+    store: IngestStore, run_id: str, answers: dict[str, str]
+) -> None:
     ensure_schema(store)
     stamp = now()
     with store.lock, store.connection:
         store.connection.executemany(
             "UPDATE review_items SET status = 'answered', answered_category = ?, updated_at = ? WHERE run_id = ? AND id = ?",
-            [(category, stamp, run_id, item_id) for item_id, category in answers.items()])
+            [
+                (category, stamp, run_id, item_id)
+                for item_id, category in answers.items()
+            ],
+        )
 
 
 def close_pending_review_items(store: IngestStore, run_id: str) -> None:
@@ -234,7 +328,8 @@ def close_pending_review_items(store: IngestStore, run_id: str) -> None:
     with store.lock, store.connection:
         store.connection.execute(
             "UPDATE review_items SET status = 'closed', updated_at = ? WHERE run_id = ? AND status = 'pending'",
-            (now(), run_id))
+            (now(), run_id),
+        )
 
 
 def close_period_review_items(store: IngestStore, period: str) -> None:
@@ -242,29 +337,44 @@ def close_period_review_items(store: IngestStore, period: str) -> None:
     with store.lock, store.connection:
         store.connection.execute(
             "UPDATE review_items SET status = 'closed', updated_at = ? WHERE period = ? AND status = 'pending'",
-            (now(), period))
+            (now(), period),
+        )
 
 
 def review_items_for_run(store: IngestStore, run_id: str) -> list[dict]:
     ensure_schema(store)
-    return rows(store, "SELECT * FROM review_items WHERE run_id = ? ORDER BY date, id", (run_id,))
+    return rows(
+        store,
+        "SELECT * FROM review_items WHERE run_id = ? ORDER BY date, id",
+        (run_id,),
+    )
 
 
 def pending_review_items(store: IngestStore, period: str | None = None) -> list[dict]:
     ensure_schema(store)
     if period:
-        return rows(store, "SELECT * FROM review_items WHERE status = 'pending' AND period = ? "
-                            "ORDER BY date, id", (period,))
-    return rows(store, "SELECT * FROM review_items WHERE status = 'pending' ORDER BY period DESC, date, id")
+        return rows(
+            store,
+            "SELECT * FROM review_items WHERE status = 'pending' AND period = ? "
+            "ORDER BY date, id",
+            (period,),
+        )
+    return rows(
+        store,
+        "SELECT * FROM review_items WHERE status = 'pending' ORDER BY period DESC, date, id",
+    )
 
 
 def chat_session_list(store: IngestStore) -> list[dict]:
     ensure_schema(store)
-    return rows(store, """SELECT s.*, COUNT(m.id) AS message_count,
+    return rows(
+        store,
+        """SELECT s.*, COUNT(m.id) AS message_count,
                                  COALESCE(SUM(m.tokens_in + m.tokens_out), 0) AS tokens
                           FROM chat_sessions s
                           LEFT JOIN chat_messages m ON m.session_id = s.id
-                          GROUP BY s.id ORDER BY s.updated_at DESC""")
+                          GROUP BY s.id ORDER BY s.updated_at DESC""",
+    )
 
 
 def create_chat_session(store: IngestStore, title: str) -> dict:
@@ -272,43 +382,76 @@ def create_chat_session(store: IngestStore, title: str) -> dict:
     session_id = "sess_" + uuid.uuid4().hex[:10]
     stamp = now()
     with store.lock, store.connection:
-        store.connection.execute("INSERT INTO chat_sessions VALUES (?, ?, ?, ?)",
-                                 (session_id, title.strip()[:120] or "Chat baru", stamp, stamp))
+        store.connection.execute(
+            "INSERT INTO chat_sessions VALUES (?, ?, ?, ?)",
+            (session_id, title.strip()[:120] or "Chat baru", stamp, stamp),
+        )
     return rows(store, "SELECT * FROM chat_sessions WHERE id = ?", (session_id,))[0]
 
 
 def rename_chat_session(store: IngestStore, session_id: str, title: str) -> None:
     ensure_schema(store)
     with store.lock, store.connection:
-        store.connection.execute("UPDATE chat_sessions SET title = ?, updated_at = ? WHERE id = ?",
-                                 (title.strip()[:120] or "Chat baru", now(), session_id))
+        store.connection.execute(
+            "UPDATE chat_sessions SET title = ?, updated_at = ? WHERE id = ?",
+            (title.strip()[:120] or "Chat baru", now(), session_id),
+        )
 
 
 def delete_chat_session(store: IngestStore, session_id: str) -> None:
     ensure_schema(store)
     with store.lock, store.connection:
-        store.connection.execute("DELETE FROM chat_messages WHERE session_id = ?", (session_id,))
-        store.connection.execute("DELETE FROM chat_sessions WHERE id = ?", (session_id,))
+        store.connection.execute(
+            "DELETE FROM chat_messages WHERE session_id = ?", (session_id,)
+        )
+        store.connection.execute(
+            "DELETE FROM chat_sessions WHERE id = ?", (session_id,)
+        )
 
 
 def chat_session_messages(store: IngestStore, session_id: str) -> list[dict]:
     ensure_schema(store)
-    return rows(store, "SELECT * FROM chat_messages WHERE session_id = ? ORDER BY created_at, id", (session_id,))
+    return rows(
+        store,
+        "SELECT * FROM chat_messages WHERE session_id = ? ORDER BY created_at, id",
+        (session_id,),
+    )
 
 
-def add_chat_message(store: IngestStore, session_id: str, role: str, content: str, *, intent: str | None = None,
-                     payload: dict | None = None, tokens_in: int = 0, tokens_out: int = 0,
-                     usage_day: str | None = None) -> dict:
+def add_chat_message(
+    store: IngestStore,
+    session_id: str,
+    role: str,
+    content: str,
+    *,
+    intent: str | None = None,
+    payload: dict | None = None,
+    tokens_in: int = 0,
+    tokens_out: int = 0,
+    usage_day: str | None = None,
+) -> dict:
     ensure_schema(store)
     message_id = "msg_" + uuid.uuid4().hex[:12]
     stamp = now()
     with store.lock, store.connection:
         store.connection.execute(
             "INSERT INTO chat_messages VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (message_id, session_id, role, content, intent,
-             None if payload is None else json.dumps(payload, ensure_ascii=False), int(tokens_in), int(tokens_out),
-             usage_day or stamp[:10], stamp))
-        store.connection.execute("UPDATE chat_sessions SET updated_at = ? WHERE id = ?", (stamp, session_id))
+            (
+                message_id,
+                session_id,
+                role,
+                content,
+                intent,
+                None if payload is None else json.dumps(payload, ensure_ascii=False),
+                int(tokens_in),
+                int(tokens_out),
+                usage_day or stamp[:10],
+                stamp,
+            ),
+        )
+        store.connection.execute(
+            "UPDATE chat_sessions SET updated_at = ? WHERE id = ?", (stamp, session_id)
+        )
     return rows(store, "SELECT * FROM chat_messages WHERE id = ?", (message_id,))[0]
 
 
@@ -333,19 +476,28 @@ def save_settings(store: IngestStore, values: dict[str, str]) -> None:
                 """INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)
                    ON CONFLICT (key) DO UPDATE SET
                        value = excluded.value, updated_at = excluded.updated_at""",
-                [(key, value, stamp) for key, value in values.items()])
+                [(key, value, stamp) for key, value in values.items()],
+            )
         else:
             store.connection.executemany(
                 "INSERT OR REPLACE INTO app_settings VALUES (?, ?, ?)",
-                [(key, value, stamp) for key, value in values.items()])
+                [(key, value, stamp) for key, value in values.items()],
+            )
 
 
 def latest_closing(store: IngestStore, period: str | None = None) -> dict | None:
     ensure_schema(store)
     if period:
-        found = rows(store, "SELECT * FROM closings WHERE period = ? ORDER BY finished_at DESC LIMIT 1", (period,))
+        found = rows(
+            store,
+            "SELECT * FROM closings WHERE period = ? ORDER BY finished_at DESC LIMIT 1",
+            (period,),
+        )
     else:
-        found = rows(store, "SELECT * FROM closings ORDER BY period DESC, finished_at DESC LIMIT 1")
+        found = rows(
+            store,
+            "SELECT * FROM closings ORDER BY period DESC, finished_at DESC LIMIT 1",
+        )
     return found[0] if found else None
 
 

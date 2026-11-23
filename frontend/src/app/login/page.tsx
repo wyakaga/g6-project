@@ -6,6 +6,7 @@ const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000").re
 
 export default function LoginPage() {
   const [password, setPassword] = useState("");
+  const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -26,7 +27,7 @@ export default function LoginPage() {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ password, email: email.trim() || undefined }),
       });
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
@@ -48,9 +49,20 @@ export default function LoginPage() {
       >
         <h1 className="font-display text-xl font-semibold text-ink">Masuk</h1>
         <p className="mt-1 text-xs text-text-secondary">
-          Gunakan password reviewer atau data manager.
+          Gunakan akun reviewer/data steward dari create_user, atau password environment.
         </p>
-        <label className="mt-5 block text-xs font-medium text-ink" htmlFor="password">
+        <label className="mt-4 block text-xs font-medium text-ink" htmlFor="email">
+          Email (opsional)
+        </label>
+        <input
+          id="email"
+          type="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          className="mt-1 w-full rounded-control border border-border bg-surface-subtle px-3 py-2 text-sm text-ink outline-none focus:border-accent"
+          autoComplete="username"
+        />
+        <label className="mt-3 block text-xs font-medium text-ink" htmlFor="password">
           Password
         </label>
         <input

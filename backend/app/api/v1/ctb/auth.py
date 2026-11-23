@@ -15,9 +15,13 @@ COOKIE = "ctb_session"
 
 
 def encode(payload: dict, secret: bytes) -> str:
-    body = base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode()).rstrip(b"=")
+    body = base64.urlsafe_b64encode(
+        json.dumps(payload, separators=(",", ":")).encode()
+    ).rstrip(b"=")
     signature = hmac.new(secret, body, hashlib.sha256).digest()
-    return body.decode() + "." + base64.urlsafe_b64encode(signature).rstrip(b"=").decode()
+    return (
+        body.decode() + "." + base64.urlsafe_b64encode(signature).rstrip(b"=").decode()
+    )
 
 
 def decode(token: str, secret: bytes) -> dict | None:
@@ -36,7 +40,9 @@ def decode(token: str, secret: bytes) -> dict | None:
 
 
 def role_for_password(password: str, settings: Settings) -> str | None:
-    if settings.manager_password and hmac.compare_digest(password, settings.manager_password):
+    if settings.manager_password and hmac.compare_digest(
+        password, settings.manager_password
+    ):
         return "data_manager"
     if hmac.compare_digest(password, settings.ui_password):
         return "reviewer"
@@ -44,7 +50,10 @@ def role_for_password(password: str, settings: Settings) -> str | None:
 
 
 def issue_cookie(settings: Settings, role: str) -> str:
-    return encode({"role": role, "exp": int(time.time()) + settings.session_hours * 3600}, secret(settings))
+    return encode(
+        {"role": role, "exp": int(time.time()) + settings.session_hours * 3600},
+        secret(settings),
+    )
 
 
 def secret(settings: Settings) -> bytes:
@@ -66,7 +75,11 @@ def role(request: Request) -> str:
     if ctx.settings.auth_disabled:
         return "reviewer"
     payload = decode(request.cookies.get(COOKIE, ""), ctx.secret)
-    if payload is None or payload.get("role") not in ("reviewer", "data_manager"):
+    if payload is None or payload.get("role") not in (
+        "reviewer",
+        "data_manager",
+        "data_steward",
+    ):
         raise HTTPException(status_code=401, detail="belum masuk")
     return payload["role"]
 
