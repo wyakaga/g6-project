@@ -29,6 +29,18 @@ class Settings(BaseSettings):
         default="",
         description="Bearer token or API key for DeepSeek language/vision model",
     )
+    netra_api_key: str = Field(
+        default="",
+        description="API key for Netra Runtime OCR & Vision model",
+    )
+    netra_base_url: str = Field(
+        default="https://api.netraruntime.com/v1",
+        description="Base URL for Netra Runtime API",
+    )
+    netra_model: str = Field(
+        default="deepseek/deepseek-v4.1-flash",
+        description="Model identifier for Netra OCR & Vision",
+    )
     jev_api_key: str = Field(
         default="",
         description="API key for Jev typed judgment engine",
