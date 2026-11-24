@@ -20,8 +20,8 @@ export default function SettingsPage() {
     api<SettingsResponse>("/api/v1/settings")
       .then((result) => {
         setData(result);
-        setDaily(String(result.defaults.chat_daily_tokens));
-        setWeekly(String(result.defaults.chat_weekly_tokens));
+        setDaily(String(result.chat.daily.limit));
+        setWeekly(String(result.chat.weekly.limit));
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Gagal memuat settings."))
       .finally(() => setLoading(false));
