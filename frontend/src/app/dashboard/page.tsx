@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { EmptyState, ErrorState, LoadingState, PageHeader, Panel, Stat, StatusBadge } from "@/components/ui";
+import { CategoryDonut, MonthlyChart } from "@/components/charts";
 import { api, query } from "@/lib/api";
 import { angka, periode, persen, rupiah, tanggal } from "@/lib/format";
 import type { Dashboard } from "@/lib/types";
@@ -118,6 +119,15 @@ export default function DashboardPage() {
               ) : null}
             </div>
           ) : null}
+
+          <div className="grid gap-6 xl:grid-cols-12">
+            <Panel title="Tren pendapatan dan laba bersih" subtitle="Enam periode closing terakhir" className="xl:col-span-7">
+              <MonthlyChart data={data.monthly} />
+            </Panel>
+            <Panel title="Komposisi pengeluaran" subtitle="Kategori keluar yang masuk PnL" className="xl:col-span-5">
+              <CategoryDonut data={data.spend_by_category} />
+            </Panel>
+          </div>
 
           <div className="grid gap-6 xl:grid-cols-12">
             <Panel title="Kas per rekening" subtitle="Saldo akhir dari statement dan cash report" className="xl:col-span-5">

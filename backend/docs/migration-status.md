@@ -20,6 +20,9 @@ Target: `g6-project`, branch `feat/close-the-books-migration`.
   user, and span tables.
 - User accounts live in the `users` table with argon2 hashes; `scripts/create_user.py`
   seeds the first reviewer. Env passwords remain a bootstrap fallback.
+- Jev is wired into API closings and chat through `AppContext.judge()` and
+  `scripts/run_closing.py` / `chat.py`; without `JEV_API_KEY` the code falls back to
+  DeepSeek or deterministic rules.
 - Spans are written to the `spans` table through a second OTel processor; the SQLite
   `spans.db` mirror remains as a fallback for old runs.
 - Closing review interrupts use `PostgresSaver` when the engine store is PostgreSQL;

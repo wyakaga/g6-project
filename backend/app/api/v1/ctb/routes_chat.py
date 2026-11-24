@@ -80,6 +80,7 @@ def post_chat(body: ChatBody, ctx: AppContext = Depends(get_ctx)) -> dict:
         period=body.period,
         require_confirmation=True,
         run_id=run_id,
+        judge=ctx.judge(),
     )
     usage = chat_run_usage(ctx.store, run_id, ctx.settings.spans_path)
     payload = {

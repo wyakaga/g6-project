@@ -301,6 +301,43 @@ def cash_balances(store: IngestStore, period: str, closing: dict | None) -> list
     return cash
 
 
+def monthly_series(store: IngestStore, limit: int = 6) -> list[dict]:
+    """Return one PnL point per period, newest last.
+
+    Args:
+        store: Engine store.
+        limit: Maximum number of periods.
+
+    Returns:
+        Periods with revenue, cogs, opex, and net profit.
+    """
+    found = rows(
+        store,
+        "SELECT period, pnl, net_profit FROM closings ORDER BY period DESC, finished_at DESC",
+    )
+    seen: set[str] = set()
+    points: list[dict] = []
+    for row in found:
+        period = row["period"]
+        if period in seen:
+            continue
+        seen.add(period)
+        try:
+            pnl = json.loads(row.get("pnl") or "{}")
+        except json.JSONDecodeError:
+            pnl = {}
+        points.append(
+            {
+                "period": period,
+                "revenue": int(pnl.get("revenue") or 0),
+                "cogs": int(pnl.get("cogs") or 0),
+                "opex": int(pnl.get("opex") or 0),
+                "net_profit": int(row.get("net_profit") or 0),
+            }
+        )
+    return sorted(points, key=lambda point: point["period"])[-limit:]
+
+
 def dashboard(store: IngestStore, settings: Settings, period: str | None) -> dict:
     all_periods = periods(store)
     closing = latest_closing(store, period)
@@ -438,6 +475,7 @@ def dashboard(store: IngestStore, settings: Settings, period: str | None) -> dic
             "packet_sha256_ok": (packet or {}).get("sha256_ok"),
         },
         "summary": summary,
+        "monthly": monthly_series(store),
         "cash": cash_balances(store, period, closing) if period else [],
         "spend_by_category": spend,
         "review": {

@@ -223,6 +223,8 @@ class AppContext:
         self._llm_attempted = False
         self._embedder = None
         self._embedder_attempted = False
+        self._judge = None
+        self._judge_attempted = False
 
     def llm(self):
         with self.lock:
@@ -244,6 +246,15 @@ class AppContext:
                     self._embedder = None
                 self._embedder_attempted = True
         return self._embedder
+
+    def judge(self):
+        with self.lock:
+            if not self._judge_attempted:
+                from app.llm.factory import build_judge
+
+                self._judge = build_judge(self.store)
+                self._judge_attempted = True
+        return self._judge
 
     def close(self) -> None:
         try:
@@ -372,6 +383,7 @@ def start_closing(ctx: AppContext, period: str, auto_accept: bool) -> dict:
                 run_id=run_id,
                 packet_dir=ctx.settings.packets_dir,
                 auto_accept_review=auto_accept,
+                judge=ctx.judge(),
                 on_node=lambda name, update: ctx.jobs.node(
                     job["id"], name, summarize_update(update)
                 ),
@@ -401,6 +413,7 @@ def start_review(ctx: AppContext, run_id: str, answers: dict[str, str]) -> dict:
                 checkpointer=ctx.checkpointer,
                 llm=ctx.llm(),
                 packet_dir=ctx.settings.packets_dir,
+                judge=ctx.judge(),
                 on_node=lambda name, update: ctx.jobs.node(
                     job["id"], name, summarize_update(update)
                 ),

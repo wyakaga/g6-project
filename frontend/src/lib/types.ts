@@ -95,11 +95,20 @@ export interface RunStat {
   cost_usd: number | null;
 }
 
+export interface MonthlyPoint {
+  period: string;
+  revenue: number;
+  cogs: number;
+  opex: number;
+  net_profit: number;
+}
+
 export interface Dashboard {
   period: string | null;
   periods: string[];
   closing: ClosingSummary | null;
   summary: Pnl | null;
+  monthly: MonthlyPoint[];
   cash: CashAccount[];
   spend_by_category: SpendCategory[];
   review: { count: number; items: ReviewItem[] };
