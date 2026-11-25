@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import contextvars
 import hashlib
 import threading
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -60,7 +62,11 @@ class RapidOcrEngine:
             for box, text in zip(result.boxes, result.txts):
                 xs = [float(point[0]) for point in box]
                 ys = [float(point[1]) for point in box]
-                words.append(OcrWord(" ".join(str(text).split()), min(xs), min(ys), max(xs), max(ys)))
+                words.append(
+                    OcrWord(
+                        " ".join(str(text).split()), min(xs), min(ys), max(xs), max(ys)
+                    )
+                )
         return OcrPage(width=width, height=height, words=words)
 
 
@@ -71,11 +77,19 @@ class OcrCache(Protocol):
 
 
 class CachedOcrEngine:
-    def __init__(self, engine_factory: Callable[[], OcrEngine], cache: OcrCache) -> None:
+    def __init__(
+        self,
+        engine_factory: Callable[[], OcrEngine],
+        cache: OcrCache,
+        namespace: str = "",
+        workers: int = 1,
+    ) -> None:
         self._engine_factory = engine_factory
         self._engine: OcrEngine | None = None
         self._cache = cache
         self._lock = threading.Lock()
+        self.namespace = namespace
+        self.workers = workers
         self.hits = 0
         self.misses = 0
 
@@ -87,6 +101,8 @@ class CachedOcrEngine:
 
     def read(self, image: bytes) -> OcrPage:
         key = hashlib.sha256(image).hexdigest()
+        if self.namespace:
+            key = f"{self.namespace}:{key}"
         cached = self._cache.load_ocr(key)
         if cached is not None:
             self.hits += 1
@@ -95,6 +111,31 @@ class CachedOcrEngine:
         self._cache.save_ocr(key, page)
         self.misses += 1
         return page
+
+
+def parallel_map(fn: Callable, items: list, workers: int = 1) -> list:
+    def guarded(item):
+        try:
+            return fn(item)
+        except Exception as error:
+            return error
+
+    workers = max(1, int(workers or 1))
+    if workers == 1 or len(items) < 2:
+        return [guarded(item) for item in items]
+    with ThreadPoolExecutor(max_workers=min(workers, len(items))) as pool:
+        futures = [
+            pool.submit(contextvars.copy_context().run, guarded, item) for item in items
+        ]
+        return [future.result() for future in futures]
+
+
+def ocr_workers(ocr: OcrEngine) -> int:
+    return int(getattr(ocr, "workers", 1) or 1)
+
+
+def read_all(ocr: OcrEngine, images: list[bytes]) -> list[OcrPage | Exception]:
+    return parallel_map(ocr.read, images, ocr_workers(ocr))
 
 
 def render_pdf_pages(path: str, dpi: int = 200) -> list[bytes]:
@@ -111,4 +152,6 @@ def group_lines(page: OcrPage) -> list[str]:
                 lines[-1].append(word)
                 continue
         lines.append([word])
-    return [" ".join(w.text for w in sorted(line, key=lambda w: w.x0)) for line in lines]
+    return [
+        " ".join(w.text for w in sorted(line, key=lambda w: w.x0)) for line in lines
+    ]
