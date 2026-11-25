@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from langgraph.checkpoint.sqlite import SqliteSaver
 
 from app.engine_settings import phoenix_headers, settings
-from app.ingestion.ocr import CachedOcrEngine, RapidOcrEngine
+from app.ingestion.ocr import CachedOcrEngine
 from app.ingestion.runner import (
     collect_inputs,
     new_run_id,
@@ -21,7 +21,7 @@ from app.ingestion.runner import (
 from app.ingestion.store import IngestStore
 from app.ledger.repository import ensure_schema
 from app.observability.tracing import Phoenix
-from app.llm.factory import build_embedder, build_llm
+from app.llm.factory import build_embedder, build_llm, build_ocr
 
 parser = argparse.ArgumentParser(
     description="Run the ingestion graph on files or folders."
@@ -35,6 +35,11 @@ parser.add_argument(
 )
 parser.add_argument(
     "--ocr", action="store_true", help="read scanned statements and receipt photos"
+)
+parser.add_argument(
+    "--ocr-engine",
+    choices=["vision", "rapid"],
+    help="vision = LLM reads the image, rapid = local RapidOCR (default: OCR_ENGINE)",
 )
 parser.add_argument(
     "--db", default=None, help="store URL/path (default: engine settings)"
@@ -101,10 +106,13 @@ with ExitStack() as stack:
     checkpointer = (
         checkpointer_for(stack, args.db, args.checkpoints) if args.checkpoints else None
     )
-    ocr = None
-    if args.ocr:
-        ocr = CachedOcrEngine(RapidOcrEngine, store) if store else RapidOcrEngine()
     llm = build_llm(store, enabled=not args.no_llm)
+    ocr = build_ocr(store, llm, px, args.ocr_engine) if args.ocr else None
+    if ocr is not None:
+        print(
+            "ocr engine  :",
+            getattr(ocr, "namespace", None) or getattr(ocr, "name", None) or "rapid",
+        )
     embedder = build_embedder(enabled=not args.no_embed)
 
     try:

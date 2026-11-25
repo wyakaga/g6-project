@@ -498,6 +498,14 @@ def save_settings(store: IngestStore, values: dict[str, str]) -> None:
             )
 
 
+def delete_settings(store: IngestStore, keys: list[str]) -> None:
+    ensure_schema(store)
+    with store.lock, store.connection:
+        store.connection.executemany(
+            "DELETE FROM app_settings WHERE key = ?", [(key,) for key in keys]
+        )
+
+
 def latest_closing(store: IngestStore, period: str | None = None) -> dict | None:
     ensure_schema(store)
     if period:

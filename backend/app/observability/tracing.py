@@ -131,7 +131,16 @@ class Phoenix:
         self.span_store = span_store
 
         self._provider = TracerProvider(
-            resource=Resource.create({"service.name": self.service}),
+            resource=Resource.create(
+                {
+                    "service.name": self.service,
+                    **(
+                        {"openinference.project.name": self.headers["x-project-name"]}
+                        if self.headers and self.headers.get("x-project-name")
+                        else {}
+                    ),
+                }
+            ),
             id_generator=_RunIdGenerator(),
         )
         if self.endpoint:

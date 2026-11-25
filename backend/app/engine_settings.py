@@ -71,14 +71,10 @@ def settings() -> Settings:
         ),
         secret=os.environ.get("CTB_SECRET") or g6.secret_key,
         session_hours=int(os.environ.get("CTB_SESSION_HOURS") or g6.session_hours),
-        llm_price_in=_float_or_none(
-            os.environ.get("LLM_PRICE_IN_USD_PER_MTOK")
-        )
+        llm_price_in=_float_or_none(os.environ.get("LLM_PRICE_IN_USD_PER_MTOK"))
         if os.environ.get("LLM_PRICE_IN_USD_PER_MTOK") is not None
         else g6.llm_price_in,
-        llm_price_out=_float_or_none(
-            os.environ.get("LLM_PRICE_OUT_USD_PER_MTOK")
-        )
+        llm_price_out=_float_or_none(os.environ.get("LLM_PRICE_OUT_USD_PER_MTOK"))
         if os.environ.get("LLM_PRICE_OUT_USD_PER_MTOK") is not None
         else g6.llm_price_out,
         chat_daily_tokens=int(
@@ -88,6 +84,28 @@ def settings() -> Settings:
             os.environ.get("CTB_CHAT_WEEKLY_TOKENS") or g6.chat_weekly_tokens
         ),
     )
+
+
+def app_secret(engine_settings: Settings) -> bytes:
+    """Return the secret used to sign sessions and encrypt saved API keys.
+
+    Args:
+        engine_settings: Engine settings carrying the configured secret.
+
+    Returns:
+        The secret bytes, generated and stored in data/.ui_secret on first use.
+    """
+    if engine_settings.secret:
+        return engine_settings.secret.encode()
+    path = os.path.join(os.path.dirname(engine_settings.db_path) or ".", ".ui_secret")
+    if os.path.exists(path):
+        with open(path, "rb") as handle:
+            return handle.read()
+    value = base64.urlsafe_b64encode(os.urandom(32))
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "wb") as handle:
+        handle.write(value)
+    return value
 
 
 def phoenix_headers(engine_settings: Settings) -> dict[str, str]:

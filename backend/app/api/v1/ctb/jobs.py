@@ -12,7 +12,6 @@ from app.closing.runner import (
     pending_review,
     run_closing,
 )
-from app.ingestion.ocr import CachedOcrEngine, RapidOcrEngine
 from app.ingestion.runner import new_run_id, run_ingestion
 from app.ingestion.store import IngestStore
 from app.observability.tracing import Phoenix
@@ -256,6 +255,16 @@ class AppContext:
                 self._judge_attempted = True
         return self._judge
 
+    def ocr(self):
+        from app.llm.factory import build_ocr
+
+        return build_ocr(self.store, self.llm(), self.phoenix)
+
+    def reset_models(self) -> None:
+        with self.lock:
+            self._llm = self._judge = None
+            self._llm_attempted = self._judge_attempted = False
+
     def close(self) -> None:
         try:
             self.phoenix.shutdown()
@@ -318,7 +327,7 @@ def start_ingest(
     def target() -> None:
         ctx.jobs.update(job["id"], status="running")
         try:
-            ocr = CachedOcrEngine(RapidOcrEngine, ctx.store) if ocr_enabled else None
+            ocr = ctx.ocr() if ocr_enabled else None
             state = run_ingestion(
                 inputs,
                 period,

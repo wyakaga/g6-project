@@ -33,5 +33,17 @@ class SettingsBody(BaseModel):
     chat_weekly_tokens: int | None = Field(default=None, ge=0)
 
 
+class ModelBody(BaseModel):
+    model: str | None = Field(default=None, max_length=200)
+    base_url: str | None = Field(default=None, max_length=500)
+    api_key: str | None = Field(default=None, max_length=500)
+    clear_api_key: bool = False
+    enabled: bool | None = None
+
+
+class OcrBody(BaseModel):
+    engine: str | None = None
+
+
 class EntryActionBody(BaseModel):
     category: str | None = None

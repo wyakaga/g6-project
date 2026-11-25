@@ -4,12 +4,11 @@ import base64
 import hashlib
 import hmac
 import json
-import os
 import time
 
 from fastapi import HTTPException, Request
 
-from app.engine_settings import Settings
+from app.engine_settings import Settings, app_secret
 
 COOKIE = "ctb_session"
 
@@ -57,17 +56,7 @@ def issue_cookie(settings: Settings, role: str) -> str:
 
 
 def secret(settings: Settings) -> bytes:
-    if settings.secret:
-        return settings.secret.encode()
-    path = os.path.join(os.path.dirname(settings.db_path) or ".", ".ui_secret")
-    if os.path.exists(path):
-        with open(path, "rb") as handle:
-            return handle.read()
-    value = base64.urlsafe_b64encode(os.urandom(32))
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    with open(path, "wb") as handle:
-        handle.write(value)
-    return value
+    return app_secret(settings)
 
 
 def role(request: Request) -> str:
