@@ -66,7 +66,7 @@ def test_cari_exposes_retrieved_context_and_citation_excerpt(px, eval_store):
 
     rc = out.get("retrieved_context")
     assert rc and len(rc) >= 1
-    assert rc[0]["source_type"] == "policy_chunk"
+    assert rc[0]["source_type"] == "wiki_page"
     assert "Biaya Admin Bank" in rc[0]["content"]
 
 

@@ -134,6 +134,10 @@ class Settings(BaseSettings):
         default="data/uploads",
         description="Directory for uploaded source documents",
     )
+    wiki_dir: str = Field(
+        default="data/wiki",
+        description="Directory to mirror compiled policy wiki markdown files",
+    )
     ui_password: str = Field(
         default="admin",
         description="Reviewer password while the user table is being migrated",

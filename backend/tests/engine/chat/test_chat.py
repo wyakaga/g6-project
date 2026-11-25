@@ -130,7 +130,25 @@ def test_cari_returns_cited_answer(px, closed, scripted_llm):
     assert out["citations"] and "Sumber:" in out["answer"]
 
 
+def test_cari_succeeds_via_wiki_without_embedder(px, closed, scripted_llm):
+    out = ask(
+        "biaya admin bank masuk kategori apa?",
+        px=px,
+        store=closed,
+        llm=scripted_llm,
+        embedder=None,
+        today=TODAY,
+    )
+    assert out["intent"] == "cari"
+    assert out["citations"] and "Sumber:" in out["answer"]
+    assert out["retrieved_context"][0]["source_type"] == "wiki_page"
+
+
 def test_cari_embedder_failure_returns_graceful_issue(px, closed, scripted_llm):
+    # Test legacy vector search fallback when wiki is uncompiled
+    with closed.lock, closed.connection:
+        closed.connection.execute("DELETE FROM wiki_pages")
+
     class BrokenEmbedder:
         name = "broken"
 
@@ -151,6 +169,10 @@ def test_cari_embedder_failure_returns_graceful_issue(px, closed, scripted_llm):
 
 
 def test_cari_mismatched_model_returns_guidance(px, closed, scripted_llm):
+    # Test legacy vector search fallback when wiki is uncompiled
+    with closed.lock, closed.connection:
+        closed.connection.execute("DELETE FROM wiki_pages")
+
     class OtherModelEmbedder:
         name = "api:different-model"
 

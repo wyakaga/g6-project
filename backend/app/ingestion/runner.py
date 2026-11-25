@@ -42,6 +42,7 @@ def resume_ingestion(
     store: IngestStore | None = None,
     llm: LlmClient | None = None,
     embedder: Embedder | None = None,
+    wiki_dir: str = "",
 ) -> IngestState:
     graph = build_graph(checkpointer=checkpointer)
     config = {"configurable": {"thread_id": run_id}}
@@ -50,7 +51,14 @@ def resume_ingestion(
         raise ValueError(f"no checkpoint found for run {run_id}")
     if not snapshot.next:
         return snapshot.values
-    context = IngestContext(px=px, ocr=ocr, store=store, llm=llm, embedder=embedder)
+    context = IngestContext(
+        px=px,
+        ocr=ocr,
+        store=store,
+        llm=llm,
+        embedder=embedder,
+        wiki_dir=wiki_dir,
+    )
     with px.run(
         run_id, flow="ingestion", period=snapshot.values["period"], resumed=True
     ):
@@ -66,6 +74,7 @@ def run_ingestion(
     store: IngestStore | None = None,
     llm: LlmClient | None = None,
     embedder: Embedder | None = None,
+    wiki_dir: str = "",
     checkpointer=None,
     run_id: str | None = None,
     on_node: NodeCallback | None = None,
@@ -73,7 +82,14 @@ def run_ingestion(
     run_id = run_id or new_run_id(period)
     graph = build_graph(checkpointer=checkpointer)
     config = {"configurable": {"thread_id": run_id}}
-    context = IngestContext(px=px, ocr=ocr, store=store, llm=llm, embedder=embedder)
+    context = IngestContext(
+        px=px,
+        ocr=ocr,
+        store=store,
+        llm=llm,
+        embedder=embedder,
+        wiki_dir=wiki_dir,
+    )
     with px.run(run_id, flow="ingestion", period=period):
         if on_node is None:
             return graph.invoke(

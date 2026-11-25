@@ -10,6 +10,12 @@ from app.closing.state import Transaction
 from app.ingestion.store import IngestStore, now
 from app.ledger.repository import ensure_schema, save_closing
 from app.rag.embedder import Embedder, embed_texts, to_blob
+from app.wiki import (
+    WikiPage,
+    append_log_markdown,
+    extract_wiki_links,
+    render_index_markdown,
+)
 
 RUN_ID = "eval_close_2026_01"
 PERIOD = "2026-01"
@@ -18,6 +24,7 @@ PERIOD = "2026-01"
 def build_eval_store(
     embedder: Embedder | None = None,
     db_path: str | Path = ":memory:",
+    seed_wiki: bool = True,
 ) -> IngestStore:
     """Build a reproducible, anonymized IngestStore seeded for evaluation.
 
@@ -418,5 +425,110 @@ def build_eval_store(
                 )
             ],
         )
+
+    if seed_wiki:
+        topic_1_body = (
+            f"## Kategori Pengeluaran\n\n{policy_chunks_data[0][5]}\n\n"
+            f"Lihat juga alur [[rekonsiliasi-bank|Rekonsiliasi Bank]].\n\n"
+            f"---\n**Rujukan Sumber:** [doc_eval_sop | SOP Pencatatan Uang Keluar § Kategori]\n"
+        )
+        topic_2_body = (
+            f"## Selisih Rekonsiliasi Bank\n\n{policy_chunks_data[1][5]}\n\n"
+            f"Terkait dengan [[kategori-pengeluaran-kas|Kategori Pengeluaran]] dan "
+            f"[[transfer-antar-rekening|Transfer Antar Rekening]].\n\n"
+            f"---\n**Rujukan Sumber:** [doc_eval_sop | SOP Rekonsiliasi Bank § Selisih]\n"
+        )
+        topic_3_body = (
+            f"## Konvensi Debet Kredit\n\n{policy_chunks_data[2][5]}\n\n"
+            f"Berlaku untuk seluruh pencatatan [[kategori-pengeluaran-kas|Kategori Pengeluaran]].\n\n"
+            f"---\n**Rujukan Sumber:** [doc_eval_sop | SOP Format Cash Report § Konvensi]\n"
+        )
+        topic_4_body = (
+            f"## Transfer Antar Rekening\n\n{policy_chunks_data[3][5]}\n\n"
+            f"Wajib dicatat pada [[rekonsiliasi-bank|Rekonsiliasi Bank]].\n\n"
+            f"---\n**Rujukan Sumber:** [doc_eval_sop | SOP Akuntansi § Transfer]\n"
+        )
+
+        wiki_topics = [
+            WikiPage(
+                slug="kategori-pengeluaran-kas",
+                title="SOP Pencatatan Uang Keluar: Kategori",
+                kind="topic",
+                body_markdown=topic_1_body,
+                outgoing_links=["rekonsiliasi-bank"],
+                source_doc_ids=["doc_eval_sop"],
+                version=1,
+                created_at=now(),
+                updated_at=now(),
+            ),
+            WikiPage(
+                slug="rekonsiliasi-bank",
+                title="SOP Rekonsiliasi Bank: Selisih Rekonsiliasi",
+                kind="topic",
+                body_markdown=topic_2_body,
+                outgoing_links=["kategori-pengeluaran-kas", "transfer-antar-rekening"],
+                source_doc_ids=["doc_eval_sop"],
+                version=1,
+                created_at=now(),
+                updated_at=now(),
+            ),
+            WikiPage(
+                slug="konvensi-debet-kredit",
+                title="SOP Format Cash Report: Konvensi Debet Kredit",
+                kind="topic",
+                body_markdown=topic_3_body,
+                outgoing_links=["kategori-pengeluaran-kas"],
+                source_doc_ids=["doc_eval_sop"],
+                version=1,
+                created_at=now(),
+                updated_at=now(),
+            ),
+            WikiPage(
+                slug="transfer-antar-rekening",
+                title="SOP Akuntansi: Transfer Antar Rekening",
+                kind="topic",
+                body_markdown=topic_4_body,
+                outgoing_links=["rekonsiliasi-bank"],
+                source_doc_ids=["doc_eval_sop"],
+                version=1,
+                created_at=now(),
+                updated_at=now(),
+            ),
+        ]
+        index_md = render_index_markdown(wiki_topics)
+        index_page = WikiPage(
+            slug="index",
+            title="Indeks SOP dan Kebijakan Akuntansi Lokality",
+            kind="index",
+            body_markdown=index_md,
+            outgoing_links=extract_wiki_links(index_md),
+            source_doc_ids=[],
+            version=1,
+            created_at=now(),
+            updated_at=now(),
+        )
+        log_md = append_log_markdown("", now(), ["Inisialisasi wiki evaluasi."])
+        log_page = WikiPage(
+            slug="log",
+            title="Catatan Pembaruan Wiki",
+            kind="log",
+            body_markdown=log_md,
+            outgoing_links=extract_wiki_links(log_md),
+            source_doc_ids=[],
+            version=1,
+            created_at=now(),
+            updated_at=now(),
+        )
+        wiki_pages = [p.to_dict() for p in [index_page, log_page, *wiki_topics]]
+        wiki_sources = [
+            {
+                "doc_id": "doc_eval_sop",
+                "file_hash": "hash_eval_sop",
+                "markdown_hash": "hash_eval_sop_md",
+                "page_count": 1,
+                "synced_at": now(),
+            }
+        ]
+        store.save_wiki_state(wiki_pages, wiki_sources)
 
     return store

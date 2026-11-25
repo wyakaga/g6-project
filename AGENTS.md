@@ -56,6 +56,7 @@ backend/
     judgment/        # Jev and Clef client, prompt versions
     llm/             # DeepSeek client (tools, vision, narrative)
     rag/             # bge-m3 embeddings and vector search for the document branch
+    wiki/            # compiled markdown wiki, incremental compiler, lint, index retriever
     observability/   # spans table, trace page, audit packet
   docs/
     ai-guardrails.md # AI engineering guardrails (moved out of this file)
@@ -78,6 +79,7 @@ Backend:
 - Tests: `cd backend && pytest -v` (single test: `pytest tests/test_parsing.py -k "forward_fill"`)
 - Lint and typecheck: `cd backend && ruff check . && mypy app`
 - Migrations: `cd backend && alembic revision --autogenerate -m "..."` then `alembic upgrade head`
+- Wiki CLI: `python scripts/wiki.py [compile|lint|export|inspect]`
 
 Frontend:
 

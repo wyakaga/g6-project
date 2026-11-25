@@ -21,6 +21,7 @@ class Settings:
     packets_dir: str = "data/packets"
     spans_path: str = "data/spans.db"
     uploads_dir: str = "data/uploads"
+    wiki_dir: str = ""
     ui_password: str = "admin"
     manager_password: str = ""
     auth_disabled: bool = False
@@ -62,6 +63,7 @@ def settings() -> Settings:
         packets_dir=os.environ.get("CTB_PACKETS") or g6.packets_dir,
         spans_path=os.environ.get("CTB_SPANS") or g6.spans_path,
         uploads_dir=os.environ.get("CTB_UPLOADS") or g6.uploads_dir,
+        wiki_dir=os.environ.get("CTB_WIKI_DIR") or g6.wiki_dir,
         ui_password=os.environ.get("CTB_UI_PASSWORD") or g6.ui_password,
         manager_password=os.environ.get("CTB_MANAGER_PASSWORD") or g6.manager_password,
         auth_disabled=(

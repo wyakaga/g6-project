@@ -3,6 +3,7 @@ from __future__ import annotations
 from langgraph.graph import END, START, StateGraph
 
 from .context import IngestContext
+from .nodes.compile_wiki import compile_wiki
 from .nodes.embed_policy import embed_policy
 from .nodes.intake import intake_node
 from .nodes.parse_cash_report import parse_cash_report
@@ -25,6 +26,7 @@ def build_graph(checkpointer=None):
     g.add_node("read_receipt", read_receipt)
     g.add_node("parse_policy", parse_policy)
     g.add_node("embed_policy", embed_policy)
+    g.add_node("compile_wiki", compile_wiki)
     g.add_node("validate", validate)
     g.add_node("persist", persist)
 
@@ -32,8 +34,15 @@ def build_graph(checkpointer=None):
     for parser in PARSERS:
         g.add_edge("intake", parser)
     g.add_edge("parse_policy", "embed_policy")
+    g.add_edge("parse_policy", "compile_wiki")
     g.add_edge(
-        ["parse_mutation", "parse_cash_report", "read_receipt", "embed_policy"],
+        [
+            "parse_mutation",
+            "parse_cash_report",
+            "read_receipt",
+            "embed_policy",
+            "compile_wiki",
+        ],
         "validate",
     )
     g.add_edge("validate", "persist")

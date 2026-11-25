@@ -101,4 +101,6 @@ class IngestState(TypedDict):
     evidences: NotRequired[list[Evidence]]
     policy_documents: NotRequired[list[PolicyDocument]]
     policy_chunks: NotRequired[list[PolicyChunk]]
+    wiki_pages: NotRequired[list[dict]]
+    wiki_sources: NotRequired[list[dict]]
     issues: NotRequired[Annotated[list[Issue], operator.add]]

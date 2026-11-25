@@ -51,6 +51,7 @@ convention = "google"
 "app/closing/**" = ["ALL"]
 "app/chatbot/**" = ["ALL"]
 "app/eval/**" = ["ALL"]
+"app/wiki/**" = ["ALL"]
 "app/ledger/categories.py" = ["ALL"]
 "app/ledger/matching.py" = ["ALL"]
 "app/ledger/pnl.py" = ["ALL"]
@@ -101,6 +102,7 @@ module = [
   "app.closing.*",
   "app.chatbot.*",
   "app.eval.*",
+  "app.wiki.*",
   "app.ledger.categories",
   "app.ledger.matching",
   "app.ledger.pnl",
