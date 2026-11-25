@@ -25,16 +25,22 @@ def safe_name(name: str) -> str:
 
 
 @router.post("/ingest")
-async def post_ingest(period: str = Form(...), ocr: bool = Form(True),
-                      files: list[UploadFile] = File(...),
-                      ctx: AppContext = Depends(get_ctx)) -> dict:
+async def post_ingest(
+    period: str = Form(...),
+    ocr: bool = Form(True),
+    files: list[UploadFile] = File(...),
+    ctx: AppContext = Depends(get_ctx),
+) -> dict:
     if not PERIOD.match(period):
         raise HTTPException(status_code=400, detail="period harus berbentuk YYYY-MM")
     if not files:
         raise HTTPException(status_code=400, detail="tidak ada file yang diunggah")
     active = ctx.jobs.active_for("ingest", "period", period)
     if active:
-        raise HTTPException(status_code=409, detail=f"ingestion untuk {period} masih berjalan: {active['id']}")
+        raise HTTPException(
+            status_code=409,
+            detail=f"ingestion untuk {period} masih berjalan: {active['id']}",
+        )
     run_id = new_run_id(period)
     folder = Path(ctx.settings.uploads_dir) / run_id
     folder.mkdir(parents=True, exist_ok=True)
@@ -63,7 +69,9 @@ def get_job(job_id: str, ctx: AppContext = Depends(get_ctx)) -> dict:
 
 
 @router.get("/jobs/{job_id}/events")
-async def job_events(job_id: str, ctx: AppContext = Depends(get_ctx)) -> StreamingResponse:
+async def job_events(
+    job_id: str, ctx: AppContext = Depends(get_ctx)
+) -> StreamingResponse:
     if ctx.jobs.get(job_id) is None:
         raise HTTPException(status_code=404, detail="job tidak ditemukan")
 
@@ -82,5 +90,8 @@ async def job_events(job_id: str, ctx: AppContext = Depends(get_ctx)) -> Streami
                 break
             await asyncio.sleep(0.5)
 
-    return StreamingResponse(stream(), media_type="text/event-stream",
-                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )

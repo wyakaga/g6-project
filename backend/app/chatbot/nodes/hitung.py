@@ -27,14 +27,25 @@ def template_answer(facts: dict) -> str:
         if isinstance(value, bool) or name == "periode":
             continue
         if isinstance(value, int):
-            parts.append(f"{name.replace('_', ' ')}: {rupiah(value) if abs(value) >= 1000 else value}")
-    return f"Periode {facts.get('periode')}: " + "; ".join(parts) + "." if parts else json.dumps(facts, ensure_ascii=False)
+            parts.append(
+                f"{name.replace('_', ' ')}: {rupiah(value) if abs(value) >= 1000 else value}"
+            )
+    return (
+        f"Periode {facts.get('periode')}: " + "; ".join(parts) + "."
+        if parts
+        else json.dumps(facts, ensure_ascii=False)
+    )
 
 
 def hitung(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
     ctx = runtime.context
     with ctx.px.tool("query", query_id=state.get("query_id")) as span:
-        facts = run_query(ctx.store, state.get("query_id") or "laba_rugi", state.get("params", {}), state.get("period"))
+        facts = run_query(
+            ctx.store,
+            state.get("query_id") or "laba_rugi",
+            state.get("params", {}),
+            state.get("period"),
+        )
         span.set_attribute("ctb.has_error", "error" in facts)
     issues: list[Issue] = []
     answer = None
@@ -42,11 +53,28 @@ def hitung(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
         feedback = ""
         for _ in range(2):
             try:
-                text = traced_complete(ctx.px, "answer_writer", ctx.llm, [{"role": "user", "content": PROMPT.format(
-                    question=state["message"], facts=json.dumps(facts, ensure_ascii=False, default=str)) + feedback}],
-                    max_tokens=4000).text.strip()
+                text = traced_complete(
+                    ctx.px,
+                    "answer_writer",
+                    ctx.llm,
+                    [
+                        {
+                            "role": "user",
+                            "content": PROMPT.format(
+                                question=state["message"],
+                                facts=json.dumps(
+                                    facts, ensure_ascii=False, default=str
+                                ),
+                            )
+                            + feedback,
+                        }
+                    ],
+                    max_tokens=4000,
+                ).text.strip()
             except Exception as error:
-                issues.append(Issue(doc_id=None, code="llm_error", message=f"answer: {error}"))
+                issues.append(
+                    Issue(doc_id=None, code="llm_error", message=f"answer: {error}")
+                )
                 break
             bad = unsupported_numbers(text, facts)
             if text and not bad:
@@ -54,5 +82,15 @@ def hitung(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
                 break
             feedback = f"\n\nJangan pakai angka ini karena tidak ada di hasil query: {', '.join(bad)}"
         if answer is None and not issues:
-            issues.append(Issue(doc_id=None, code="number_gate_fallback", message="answer used unsupported numbers"))
-    return {"facts": facts, "answer": answer or template_answer(facts), "issues": issues}
+            issues.append(
+                Issue(
+                    doc_id=None,
+                    code="number_gate_fallback",
+                    message="answer used unsupported numbers",
+                )
+            )
+    return {
+        "facts": facts,
+        "answer": answer or template_answer(facts),
+        "issues": issues,
+    }

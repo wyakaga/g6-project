@@ -1,4 +1,4 @@
-# Intake Node 
+# Intake Node
 
 from __future__ import annotations
 
@@ -41,6 +41,7 @@ def guess_doc_type(name: str, mime: str) -> DocType | None:
         return "policy"
     return None
 
+
 BANK_NAME_PATTERNS: tuple[tuple[str, Account], ...] = (
     (r"(?<![a-z])jago(?![a-z])", "Bank Jago"),
     (r"(?<![a-z])bri(?![a-z])", "BRI"),
@@ -56,6 +57,7 @@ def guess_account(name: str) -> Account | None:
     if "operasional" in n:
         return "Kas Operasional"
     return None
+
 
 def normalize(raw: RawInput) -> Document:
     if "path" not in raw:
@@ -92,6 +94,7 @@ def normalize(raw: RawInput) -> Document:
         text=None,
     )
 
+
 # Intake Node
 def intake_node(state: IngestState, runtime: Runtime[IngestContext]) -> dict:
     px = runtime.context.px
@@ -110,10 +113,13 @@ def intake_node(state: IngestState, runtime: Runtime[IngestContext]) -> dict:
                 continue
 
             if doc["hash"] in seen:
-                issues.append(Issue(
-                    doc_id=doc["id"], code="duplicate_file",
-                    message=f"{name} is identical to {seen[doc['hash']]}",
-                ))
+                issues.append(
+                    Issue(
+                        doc_id=doc["id"],
+                        code="duplicate_file",
+                        message=f"{name} is identical to {seen[doc['hash']]}",
+                    )
+                )
                 continue
 
             seen[doc["hash"]] = name
@@ -123,4 +129,3 @@ def intake_node(state: IngestState, runtime: Runtime[IngestContext]) -> dict:
         span.set_attribute("ctb.n_issues", len(issues))
 
     return {"documents": documents, "issues": issues}
-

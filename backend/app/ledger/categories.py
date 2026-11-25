@@ -4,9 +4,26 @@ import re
 from dataclasses import dataclass
 from typing import Literal
 
-Group = Literal["revenue", "cogs", "opex", "other_income", "other_expense", "tax", "capex", "equity", "transfer",
-                "unknown"]
-PNL_GROUPS: tuple[Group, ...] = ("revenue", "cogs", "opex", "other_income", "other_expense", "tax")
+Group = Literal[
+    "revenue",
+    "cogs",
+    "opex",
+    "other_income",
+    "other_expense",
+    "tax",
+    "capex",
+    "equity",
+    "transfer",
+    "unknown",
+]
+PNL_GROUPS: tuple[Group, ...] = (
+    "revenue",
+    "cogs",
+    "opex",
+    "other_income",
+    "other_expense",
+    "tax",
+)
 
 
 @dataclass(frozen=True)
@@ -19,29 +36,128 @@ class Category:
 
 
 CATEGORIES: tuple[Category, ...] = (
-    Category("Pendapatan Usaha (Penjualan Produk)", "revenue", "in", "penjualan produk (marketplace, toko, reseller)"),
-    Category("Pendapatan Usaha (Penjualan Lainnya)", "revenue", "in", "pemasukan penjualan lain di luar produk utama"),
-    Category("Pendapatan Usaha (Workshop)", "revenue", "in", "pemasukan dari kegiatan workshop/pelatihan yang diadakan"),
-    Category("Bahan Baku", "cogs", "out", "pembelian bahan produksi: tepung, mocaf, jagung, bumbu, kemasan produksi"),
-    Category("Biaya-Gaji Karyawan", "opex", "out", "gaji, upah, lembur, fee produksi, bagi hasil karyawan"),
+    Category(
+        "Pendapatan Usaha (Penjualan Produk)",
+        "revenue",
+        "in",
+        "penjualan produk (marketplace, toko, reseller)",
+    ),
+    Category(
+        "Pendapatan Usaha (Penjualan Lainnya)",
+        "revenue",
+        "in",
+        "pemasukan penjualan lain di luar produk utama",
+    ),
+    Category(
+        "Pendapatan Usaha (Workshop)",
+        "revenue",
+        "in",
+        "pemasukan dari kegiatan workshop/pelatihan yang diadakan",
+    ),
+    Category(
+        "Bahan Baku",
+        "cogs",
+        "out",
+        "pembelian bahan produksi: tepung, mocaf, jagung, bumbu, kemasan produksi",
+    ),
+    Category(
+        "Biaya-Gaji Karyawan",
+        "opex",
+        "out",
+        "gaji, upah, lembur, fee produksi, bagi hasil karyawan",
+    ),
     Category("Biaya-Konsumsi", "opex", "out", "makan, minum, konsumsi rapat/acara"),
-    Category("Biaya-Perlengkapan Kantor dan Administrasi", "opex", "out", "ATK, print, perlengkapan kantor, administrasi"),
-    Category("Biaya-Transportasi", "opex", "out", "bensin, parkir, ojek, perjalanan dan kendaraan kantor"),
-    Category("Biaya-Ongkir", "opex", "out", "ongkos kirim paket, ekspedisi, kurir, ongkir affiliate"),
+    Category(
+        "Biaya-Perlengkapan Kantor dan Administrasi",
+        "opex",
+        "out",
+        "ATK, print, perlengkapan kantor, administrasi",
+    ),
+    Category(
+        "Biaya-Transportasi",
+        "opex",
+        "out",
+        "bensin, parkir, ojek, perjalanan dan kendaraan kantor",
+    ),
+    Category(
+        "Biaya-Ongkir",
+        "opex",
+        "out",
+        "ongkos kirim paket, ekspedisi, kurir, ongkir affiliate",
+    ),
     Category("Biaya-Perbaikan Bangunan", "opex", "out", "perbaikan fasilitas/bangunan"),
-    Category("Biaya-Operasional", "opex", "out", "listrik, air, internet, kebersihan, kardus, pengeluaran rutin kecil"),
-    Category("Biaya-Marketing", "opex", "out", "iklan, ads marketplace, influencer, promosi, foto/video produk"),
-    Category("Biaya-Pelatihan", "opex", "out", "fee mentoring, kursus, pelatihan yang diikuti perusahaan"),
-    Category("Biaya-R&D", "opex", "out", "uji lab, sampel, riset dan pengembangan produk"),
-    Category("Biaya-Sosial", "opex", "out", "bantuan, donasi, kegiatan sosial, iuran warga"),
-    Category("Pendapatan Bunga", "other_income", "in", "bunga/jasa giro dari bank", threshold=0.6),
-    Category("Biaya Admin Bank", "other_expense", "out", "biaya administrasi rekening, biaya transfer bank"),
-    Category("Biaya Admin Flip", "other_expense", "out", "selisih biaya layanan Flip di atas nominal ke penerima"),
-    Category("Pajak", "tax", "out", "pajak, MPN, BPJS ketenagakerjaan perusahaan", threshold=0.7),
-    Category("Pembelian Aset", "capex", "out", "pembelian peralatan, mesin, aset tetap"),
-    Category("Modal dan Prive", "equity", "any", "setoran modal pemilik atau pengambilan pribadi pemilik"),
-    Category("Transfer Antar Rekening", "transfer", "any", "perpindahan dana antar rekening/kas milik perusahaan"),
-    Category("Lain-lain", "unknown", "any", "tidak cocok dengan kategori lain, perlu ditinjau", threshold=1.01),
+    Category(
+        "Biaya-Operasional",
+        "opex",
+        "out",
+        "listrik, air, internet, kebersihan, kardus, pengeluaran rutin kecil",
+    ),
+    Category(
+        "Biaya-Marketing",
+        "opex",
+        "out",
+        "iklan, ads marketplace, influencer, promosi, foto/video produk",
+    ),
+    Category(
+        "Biaya-Pelatihan",
+        "opex",
+        "out",
+        "fee mentoring, kursus, pelatihan yang diikuti perusahaan",
+    ),
+    Category(
+        "Biaya-R&D", "opex", "out", "uji lab, sampel, riset dan pengembangan produk"
+    ),
+    Category(
+        "Biaya-Sosial", "opex", "out", "bantuan, donasi, kegiatan sosial, iuran warga"
+    ),
+    Category(
+        "Pendapatan Bunga",
+        "other_income",
+        "in",
+        "bunga/jasa giro dari bank",
+        threshold=0.6,
+    ),
+    Category(
+        "Biaya Admin Bank",
+        "other_expense",
+        "out",
+        "biaya administrasi rekening, biaya transfer bank",
+    ),
+    Category(
+        "Biaya Admin Flip",
+        "other_expense",
+        "out",
+        "selisih biaya layanan Flip di atas nominal ke penerima",
+    ),
+    Category(
+        "Pajak",
+        "tax",
+        "out",
+        "pajak, MPN, BPJS ketenagakerjaan perusahaan",
+        threshold=0.7,
+    ),
+    Category(
+        "Pembelian Aset", "capex", "out", "pembelian peralatan, mesin, aset tetap"
+    ),
+    Category(
+        "Modal dan Prive",
+        "equity",
+        "any",
+        "setoran modal pemilik atau pengambilan pribadi pemilik",
+    ),
+    Category(
+        "Transfer Antar Rekening",
+        "transfer",
+        "any",
+        "perpindahan dana antar rekening/kas milik perusahaan",
+    ),
+    Category(
+        "Lain-lain",
+        "unknown",
+        "any",
+        "tidak cocok dengan kategori lain, perlu ditinjau",
+        threshold=1.01,
+    ),
 )
 BY_NAME = {c.name: c for c in CATEGORIES}
 FALLBACK = "Lain-lain"

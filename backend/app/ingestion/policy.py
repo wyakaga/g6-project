@@ -13,17 +13,22 @@ from app.llm.client import LlmClient, LlmError, image_part, traced_complete
 LETTER_HEADING_RE = re.compile(r"^([A-H])\.\s+(\S.{0,60})$")
 QA_HEADER = ("no", "pertanyaan", "jawaban")
 MAX_CHUNK_CHARS = 1500
-IMAGE_MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif"}
+IMAGE_MIME = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+}
 
 PAGE_PROMPT = (
-    "Ini halaman {page} dari dokumen \"{title}\". Halaman ini berisi gambar atau tangkapan layar. "
+    'Ini halaman {page} dari dokumen "{title}". Halaman ini berisi gambar atau tangkapan layar. '
     "Jelaskan isi SETIAP gambar dalam bahasa Indonesia, untuk dibaca orang yang tidak melihat gambarnya: "
     "nama kolom tabel, isi pilihan dropdown, contoh angka, alur diagram, dan teks di dalam gambar. "
     "Jangan menyalin paragraf teks biasa di luar gambar, jangan mengarang. "
     "Tulis sebagai daftar poin, satu kelompok poin per gambar."
 )
 IMAGE_PROMPT = (
-    "Gambar ini ada di dokumen \"{title}\". Jelaskan isinya dalam bahasa Indonesia secara lengkap dan faktual: "
+    'Gambar ini ada di dokumen "{title}". Jelaskan isinya dalam bahasa Indonesia secara lengkap dan faktual: '
     "teks, tabel, angka, dan alur yang terlihat. Jangan mengarang. Tulis sebagai daftar poin."
 )
 
@@ -43,7 +48,9 @@ def docx_paragraphs(path: str) -> list[str]:
         xml = archive.read("word/document.xml").decode("utf-8")
     paragraphs = []
     for block in re.findall(r"<w:p[ >].*?</w:p>", xml, flags=re.DOTALL):
-        text = html.unescape("".join(re.findall(r"<w:t(?:\s[^>]*)?>(.*?)</w:t>", block, flags=re.DOTALL)))
+        text = html.unescape(
+            "".join(re.findall(r"<w:t(?:\s[^>]*)?>(.*?)</w:t>", block, flags=re.DOTALL))
+        )
         text = " ".join(text.split())
         if text:
             paragraphs.append(text)
@@ -53,8 +60,11 @@ def docx_paragraphs(path: str) -> list[str]:
 def docx_images(path: str) -> list[tuple[str, bytes]]:
     with zipfile.ZipFile(path) as archive:
         names = [n for n in archive.namelist() if n.startswith("word/media/")]
-        return [(n, archive.read(n)) for n in sorted(names)
-                if PurePosixPath(n).suffix.lower() in IMAGE_MIME]
+        return [
+            (n, archive.read(n))
+            for n in sorted(names)
+            if PurePosixPath(n).suffix.lower() in IMAGE_MIME
+        ]
 
 
 def pdf_lines(path: str) -> list[str]:
@@ -86,7 +96,9 @@ def qa_chunks(lines: list[str]) -> list[tuple[str | None, str]]:
                     break
                 answer_parts.append(body[j])
                 j += 1
-            chunks.append((section, f"Pertanyaan: {question}\nJawaban: {' '.join(answer_parts)}"))
+            chunks.append(
+                (section, f"Pertanyaan: {question}\nJawaban: {' '.join(answer_parts)}")
+            )
             i = j
             continue
         section = line
@@ -94,8 +106,15 @@ def qa_chunks(lines: list[str]) -> list[tuple[str | None, str]]:
     return chunks
 
 
-def describe(llm: LlmClient, px, name: str, prompt: str, image: bytes, mime: str) -> str:
-    messages = [{"role": "user", "content": [{"type": "text", "text": prompt}, image_part(image, mime)]}]
+def describe(
+    llm: LlmClient, px, name: str, prompt: str, image: bytes, mime: str
+) -> str:
+    messages = [
+        {
+            "role": "user",
+            "content": [{"type": "text", "text": prompt}, image_part(image, mime)],
+        }
+    ]
     text = ""
     for max_tokens in (6000, 16000):
         result = traced_complete(px, name, llm, messages, max_tokens=max_tokens)
@@ -118,11 +137,15 @@ def lines_to_markdown(lines: list[str]) -> list[str]:
     return out
 
 
-def pdf_to_markdown(path: str, fallback_title: str, llm: LlmClient | None, px) -> PolicyMarkdown:
+def pdf_to_markdown(
+    path: str, fallback_title: str, llm: LlmClient | None, px
+) -> PolicyMarkdown:
     with pymupdf.open(path) as pdf:
         pages = []
         for number, page in enumerate(pdf, start=1):
-            lines = [" ".join(l.split()) for l in page.get_text().splitlines() if l.strip()]
+            lines = [
+                " ".join(l.split()) for l in page.get_text().splitlines() if l.strip()
+            ]
             images = len(page.get_images(full=True))
             png = page.get_pixmap(dpi=110).tobytes("png") if images else None
             pages.append((number, lines, images, png))
@@ -141,10 +164,19 @@ def pdf_to_markdown(path: str, fallback_title: str, llm: LlmClient | None, px) -
             continue
         doc.images_found += images
         if llm is None:
-            parts.append(f"> **Gambar halaman {number}:** belum dideskripsikan (LLM tidak aktif).")
+            parts.append(
+                f"> **Gambar halaman {number}:** belum dideskripsikan (LLM tidak aktif)."
+            )
             continue
         try:
-            text = describe(llm, px, "describe_page", PAGE_PROMPT.format(page=number, title=title), png, "image/png")
+            text = describe(
+                llm,
+                px,
+                "describe_page",
+                PAGE_PROMPT.format(page=number, title=title),
+                png,
+                "image/png",
+            )
             parts.append(f"> **Gambar halaman {number}:**\n{quote(text)}")
             doc.images_described += images
         except Exception as error:
@@ -154,7 +186,9 @@ def pdf_to_markdown(path: str, fallback_title: str, llm: LlmClient | None, px) -
     return doc
 
 
-def docx_to_markdown(path: str, fallback_title: str, llm: LlmClient | None, px) -> PolicyMarkdown:
+def docx_to_markdown(
+    path: str, fallback_title: str, llm: LlmClient | None, px
+) -> PolicyMarkdown:
     paragraphs = docx_paragraphs(path)
     if is_qa_document(paragraphs):
         title = fallback_title
@@ -165,7 +199,9 @@ def docx_to_markdown(path: str, fallback_title: str, llm: LlmClient | None, px) 
                 parts.append(f"## {section}")
                 current = section
             question, answer = text.split("\nJawaban: ", 1)
-            parts.append(f"### Pertanyaan {number}\n\n**{question}**\n\nJawaban: {answer}")
+            parts.append(
+                f"### Pertanyaan {number}\n\n**{question}**\n\nJawaban: {answer}"
+            )
     else:
         title = paragraphs[0] if paragraphs else fallback_title
         parts = [f"# {title}", "\n".join(lines_to_markdown(paragraphs[1:]))]
@@ -178,11 +214,19 @@ def docx_to_markdown(path: str, fallback_title: str, llm: LlmClient | None, px) 
     for name, data in images:
         label = PurePosixPath(name).name
         if llm is None:
-            parts.append(f"> **Gambar {label}:** belum dideskripsikan (LLM tidak aktif).")
+            parts.append(
+                f"> **Gambar {label}:** belum dideskripsikan (LLM tidak aktif)."
+            )
             continue
         try:
-            text = describe(llm, px, "describe_image", IMAGE_PROMPT.format(title=title), data,
-                            IMAGE_MIME[PurePosixPath(name).suffix.lower()])
+            text = describe(
+                llm,
+                px,
+                "describe_image",
+                IMAGE_PROMPT.format(title=title),
+                data,
+                IMAGE_MIME[PurePosixPath(name).suffix.lower()],
+            )
             parts.append(f"> **Gambar {label}:**\n{quote(text)}")
             doc.images_described += 1
         except Exception as error:
@@ -201,7 +245,9 @@ def markdown_chunks(markdown: str) -> list[tuple[str | None, str]]:
             h2 = line[3:].strip()
             sections.append((h2, []))
         elif line.startswith("### "):
-            sections.append((f"{h2} / {line[4:].strip()}" if h2 else line[4:].strip(), []))
+            sections.append(
+                (f"{h2} / {line[4:].strip()}" if h2 else line[4:].strip(), [])
+            )
         else:
             sections[-1][1].append(line)
 
@@ -216,7 +262,11 @@ def markdown_chunks(markdown: str) -> list[tuple[str | None, str]]:
             if buffer and len(buffer) + len(line) + 1 > MAX_CHUNK_CHARS:
                 chunks.append((heading, buffer.strip()))
                 buffer = ""
-            buffer = f"{buffer} {line}" if buffer and not buffer.endswith("\n") else buffer + line
+            buffer = (
+                f"{buffer} {line}"
+                if buffer and not buffer.endswith("\n")
+                else buffer + line
+            )
         if buffer.strip():
             chunks.append((heading, buffer.strip()))
     return chunks

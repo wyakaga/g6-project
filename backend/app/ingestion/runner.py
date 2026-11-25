@@ -18,7 +18,9 @@ from .store import IngestStore
 NodeCallback = Callable[[str, dict], None]
 
 
-def collect_inputs(paths: Iterable[str | Path], source: Source = "upload") -> list[RawInput]:
+def collect_inputs(
+    paths: Iterable[str | Path], source: Source = "upload"
+) -> list[RawInput]:
     inputs: list[RawInput] = []
     for path in paths:
         p = Path(path)
@@ -49,7 +51,9 @@ def resume_ingestion(
     if not snapshot.next:
         return snapshot.values
     context = IngestContext(px=px, ocr=ocr, store=store, llm=llm, embedder=embedder)
-    with px.run(run_id, flow="ingestion", period=snapshot.values["period"], resumed=True):
+    with px.run(
+        run_id, flow="ingestion", period=snapshot.values["period"], resumed=True
+    ):
         return graph.invoke(None, config=config, context=context)
 
 
@@ -72,9 +76,17 @@ def run_ingestion(
     context = IngestContext(px=px, ocr=ocr, store=store, llm=llm, embedder=embedder)
     with px.run(run_id, flow="ingestion", period=period):
         if on_node is None:
-            return graph.invoke({"run_id": run_id, "period": period, "inputs": inputs}, config=config, context=context)
-        for chunk in graph.stream({"run_id": run_id, "period": period, "inputs": inputs},
-                                  config=config, context=context, stream_mode="updates"):
+            return graph.invoke(
+                {"run_id": run_id, "period": period, "inputs": inputs},
+                config=config,
+                context=context,
+            )
+        for chunk in graph.stream(
+            {"run_id": run_id, "period": period, "inputs": inputs},
+            config=config,
+            context=context,
+            stream_mode="updates",
+        ):
             for node, update in chunk.items():
                 on_node(node, update)
         return dict(graph.get_state(config).values)

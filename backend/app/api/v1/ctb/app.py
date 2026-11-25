@@ -25,12 +25,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         yield
         ctx.close()
 
-    app = FastAPI(title="close-the-books", version="0.1.0", lifespan=lifespan,
-                  docs_url="/api/docs", openapi_url="/api/openapi.json")
+    app = FastAPI(
+        title="close-the-books",
+        version="0.1.0",
+        lifespan=lifespan,
+        docs_url="/api/docs",
+        openapi_url="/api/openapi.json",
+    )
     app.state.ctx = ctx
-    origins = os.environ.get("CTB_UI_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",")
-    app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in origins if o.strip()],
-                       allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+    origins = os.environ.get(
+        "CTB_UI_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+    ).split(",")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[o.strip() for o in origins if o.strip()],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
     from .routes_auth import router as auth_router
     from .routes_chat import router as chat_router
@@ -44,6 +56,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"ok": True, "auth_disabled": s.auth_disabled}
 
     app.include_router(auth_router, prefix="/api")
-    for router in (read_router, ingest_router, closings_router, chat_router, settings_router):
+    for router in (
+        read_router,
+        ingest_router,
+        closings_router,
+        chat_router,
+        settings_router,
+    ):
         app.include_router(router, prefix="/api", dependencies=[Depends(role)])
     return app

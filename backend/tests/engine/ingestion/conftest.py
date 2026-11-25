@@ -52,14 +52,18 @@ class FakePhoenix:
 class FakeLlm:
     def __init__(self, reply=None, model: str = "fake-llm") -> None:
         self.model = model
-        self.reply = reply or (lambda messages: "- gambar contoh: kolom KATEGORI berisi Bahan Baku")
+        self.reply = reply or (
+            lambda messages: "- gambar contoh: kolom KATEGORI berisi Bahan Baku"
+        )
         self.calls: list[list[dict]] = []
 
     def complete(self, messages, *, max_tokens=2000, json_mode=False):
         from app.llm.client import LlmResult
 
         self.calls.append(messages)
-        return LlmResult(text=self.reply(messages), model=self.model, tokens_in=10, tokens_out=5)
+        return LlmResult(
+            text=self.reply(messages), model=self.model, tokens_in=10, tokens_out=5
+        )
 
 
 @pytest.fixture
@@ -101,8 +105,13 @@ def word(text: str, x_fraction: float, cy: float, width: int = PAGE_WIDTH) -> Oc
 
 
 def text_page(lines: list[str]) -> OcrPage:
-    return OcrPage(width=800, height=40 * len(lines) + 40,
-                   words=[OcrWord(line, 20, 40 * i, 600, 40 * i + 20) for i, line in enumerate(lines)])
+    return OcrPage(
+        width=800,
+        height=40 * len(lines) + 40,
+        words=[
+            OcrWord(line, 20, 40 * i, 600, 40 * i + 20) for i, line in enumerate(lines)
+        ],
+    )
 
 
 BNI_ROWS = [
@@ -112,32 +121,55 @@ BNI_ROWS = [
 ]
 
 
-def bni_page(rows=BNI_ROWS, opening="1,000,000", total_in="+250,000",
-             total_out="-150,000", closing="1,100,000") -> OcrPage:
+def bni_page(
+    rows=BNI_ROWS,
+    opening="1,000,000",
+    total_in="+250,000",
+    total_out="-150,000",
+    closing="1,100,000",
+) -> OcrPage:
     words = [
         word("Periode: 1 - 31 Januari 2026", 0.84, 180),
-        word("Saldo Awal", 0.18, 441), word("Total Pemasukan", 0.39, 441),
-        word("Total Pengeluaran", 0.61, 441), word("Saldo Akhir", 0.82, 441),
-        word(opening, 0.18, 475), word(total_in, 0.39, 475),
-        word(total_out, 0.61, 475), word(closing, 0.82, 475),
-        word("Saldo Awal", 0.25, 710), word(opening, 0.88, 711),
+        word("Saldo Awal", 0.18, 441),
+        word("Total Pemasukan", 0.39, 441),
+        word("Total Pengeluaran", 0.61, 441),
+        word("Saldo Akhir", 0.82, 441),
+        word(opening, 0.18, 475),
+        word(total_in, 0.39, 475),
+        word(total_out, 0.61, 475),
+        word(closing, 0.82, 475),
+        word("Saldo Awal", 0.25, 710),
+        word(opening, 0.88, 711),
     ]
     y = 796
     for day, time, description, amount, balance in rows:
         words += [
-            word(day, 0.16, y), word("Transfer", 0.24, y + 1),
-            word(amount, 0.68, y + 20), word(balance, 0.88, y + 20),
-            word(time, 0.16, y + 35), word(description, 0.36, y + 35),
+            word(day, 0.16, y),
+            word("Transfer", 0.24, y + 1),
+            word(amount, 0.68, y + 20),
+            word(balance, 0.88, y + 20),
+            word(time, 0.16, y + 35),
+            word(description, 0.36, y + 35),
         ]
         y += 105
     return OcrPage(width=PAGE_WIDTH, height=2200, words=words)
 
 
 TRANSFER_RECEIPT = [
-    "BNI", "Transaksi Berhasil", "Rekening Tujuan 1234567890",
-    "Nama Penerima PT CONTOH", "SEJAHTERA", "Tanggal 01-01-2026", "Transaksi",
-    "Waktu Transaksi 10:00:00 WIB", "Nama Pengirim BUDI SANTOSO",
-    "Nominal 100.000", "Fee 0", "Total 100.000", "Keterangan Tepung beras", "dan jagung",
+    "BNI",
+    "Transaksi Berhasil",
+    "Rekening Tujuan 1234567890",
+    "Nama Penerima PT CONTOH",
+    "SEJAHTERA",
+    "Tanggal 01-01-2026",
+    "Transaksi",
+    "Waktu Transaksi 10:00:00 WIB",
+    "Nama Pengirim BUDI SANTOSO",
+    "Nominal 100.000",
+    "Fee 0",
+    "Total 100.000",
+    "Keterangan Tepung beras",
+    "dan jagung",
 ]
 
 
@@ -152,19 +184,51 @@ class FakeOcrEngine:
         return text_page(TRANSFER_RECEIPT)
 
 
-def bri_statement_lines(opening: int, rows: list[tuple[str, str, int, int]]) -> list[str]:
-    lines = ["No. Rekening", "Account No", ": 000111222333444", "Tanggal Transaksi",
-             "Transaction Date", "Uraian Transaksi", "Debet", "Kredit", "Saldo"]
+def bri_statement_lines(
+    opening: int, rows: list[tuple[str, str, int, int]]
+) -> list[str]:
+    lines = [
+        "No. Rekening",
+        "Account No",
+        ": 000111222333444",
+        "Tanggal Transaksi",
+        "Transaction Date",
+        "Uraian Transaksi",
+        "Debet",
+        "Kredit",
+        "Saldo",
+    ]
     balance = opening
     for posted, description, debit, credit in rows:
         balance = balance - debit + credit
-        lines += [posted, description, "8890401", f"{debit:,.2f}", f"{credit:,.2f}", f"{balance:,.2f}"]
+        lines += [
+            posted,
+            description,
+            "8890401",
+            f"{debit:,.2f}",
+            f"{credit:,.2f}",
+            f"{balance:,.2f}",
+        ]
     total_out = sum(r[2] for r in rows)
     total_in = sum(r[3] for r in rows)
-    lines += ["Saldo Awal", "Opening Balance", "Total Transaksi Debet", "Total Debit Transaction",
-              "Total Transaksi Kredit", "Total Credit Transaction", "Saldo Akhir", "Closing Balance",
-              f"{opening:,.2f}", f"{total_out:,.2f}", f"{total_in:,.2f}", f"{balance:,.2f}",
-              "Periode Transaksi", "Transaction Period", ":", "01/01/26 - 31/01/26"]
+    lines += [
+        "Saldo Awal",
+        "Opening Balance",
+        "Total Transaksi Debet",
+        "Total Debit Transaction",
+        "Total Transaksi Kredit",
+        "Total Credit Transaction",
+        "Saldo Akhir",
+        "Closing Balance",
+        f"{opening:,.2f}",
+        f"{total_out:,.2f}",
+        f"{total_in:,.2f}",
+        f"{balance:,.2f}",
+        "Periode Transaksi",
+        "Transaction Period",
+        ":",
+        "01/01/26 - 31/01/26",
+    ]
     return lines
 
 
@@ -180,7 +244,7 @@ def write_text_pdf(path: Path, lines: list[str]) -> Path:
     per_page = 55
     for start in range(0, len(lines), per_page):
         page = pdf.new_page()
-        for i, line in enumerate(lines[start:start + per_page]):
+        for i, line in enumerate(lines[start : start + per_page]):
             page.insert_text((40, 40 + 13 * i), line, fontsize=9)
     pdf.save(path)
     return path
@@ -191,27 +255,66 @@ def write_scanned_pdf(path: Path, pages: int = 1) -> Path:
     pixmap.clear_with(255)
     pdf = pymupdf.open()
     for _ in range(pages):
-        pdf.new_page().insert_image(pymupdf.Rect(0, 0, 200, 200), stream=pixmap.tobytes("png"))
+        pdf.new_page().insert_image(
+            pymupdf.Rect(0, 0, 200, 200), stream=pixmap.tobytes("png")
+        )
     pdf.save(path)
     return path
 
 
-HEADER = ["TANGGAL INPUT DAN NAMA ADMIN", "TANGGAL TRANSAKSI", "KETERANGAN", "KATEGORI",
-          "KETERANGAN UANG MASUK", "KETERANGAN UANG KELUAR", "DEBET", "KREDIT", "SALDO", "LAMPIRAN NOTA"]
+HEADER = [
+    "TANGGAL INPUT DAN NAMA ADMIN",
+    "TANGGAL TRANSAKSI",
+    "KETERANGAN",
+    "KATEGORI",
+    "KETERANGAN UANG MASUK",
+    "KETERANGAN UANG KELUAR",
+    "DEBET",
+    "KREDIT",
+    "SALDO",
+    "LAMPIRAN NOTA",
+]
 
 
-def add_cash_sheet(wb: Workbook, title: str, period_text: str, opening: int, rows: list[tuple]) -> None:
+def add_cash_sheet(
+    wb: Workbook, title: str, period_text: str, opening: int, rows: list[tuple]
+) -> None:
     ws = wb.create_sheet(title)
     ws.append(["PT Contoh"])
     ws.append(["Cash Report"])
     ws.append([period_text])
     ws.append(HEADER)
-    ws.append(["admin", datetime(2026, 1, 1), "Saldo Awal", "Saldo Awal", None, None, opening, None, opening, None])
+    ws.append(
+        [
+            "admin",
+            datetime(2026, 1, 1),
+            "Saldo Awal",
+            "Saldo Awal",
+            None,
+            None,
+            opening,
+            None,
+            opening,
+            None,
+        ]
+    )
     balance = opening
     for tx_date, description, category, amount_in, amount_out in rows:
         balance = balance + (amount_in or 0) - (amount_out or 0)
-        ws.append([None, tx_date, description, category, "BRI" if amount_in else None,
-                   "Keluar (Pembayaran)" if amount_out else None, amount_in, amount_out, balance, None])
+        ws.append(
+            [
+                None,
+                tx_date,
+                description,
+                category,
+                "BRI" if amount_in else None,
+                "Keluar (Pembayaran)" if amount_out else None,
+                amount_in,
+                amount_out,
+                balance,
+                None,
+            ]
+        )
     ws.append([None, "SUB TOTAL", None, None, None, None, 999, 999, None, None])
 
 
@@ -225,9 +328,23 @@ CASH_ROWS = [
 def write_cash_report(path: Path) -> Path:
     wb = Workbook()
     wb.remove(wb.active)
-    add_cash_sheet(wb, "Cash Report- Januari 2026", "Periode Januari 2026", 5_000_000, CASH_ROWS[:1])
-    add_cash_sheet(wb, "Salinan dari Cash Report- Janua", "Periode Januari 2026", 5_000_000, CASH_ROWS)
-    add_cash_sheet(wb, "Cash Report- Februari 2026", "Periode Februari 2026", 3_260_000, [])
+    add_cash_sheet(
+        wb,
+        "Cash Report- Januari 2026",
+        "Periode Januari 2026",
+        5_000_000,
+        CASH_ROWS[:1],
+    )
+    add_cash_sheet(
+        wb,
+        "Salinan dari Cash Report- Janua",
+        "Periode Januari 2026",
+        5_000_000,
+        CASH_ROWS,
+    )
+    add_cash_sheet(
+        wb, "Cash Report- Februari 2026", "Periode Februari 2026", 3_260_000, []
+    )
     wb.save(path)
     return path
 
@@ -236,7 +353,10 @@ def write_cash_report(path: Path) -> Path:
 def dataset(tmp_path: Path) -> Path:
     folder = tmp_path / "dataset"
     (folder / "Bukti").mkdir(parents=True)
-    write_text_pdf(folder / "Mutasi Rekening BRI-Januari 2026.pdf", bri_statement_lines(5_000_000, BRI_ROWS))
+    write_text_pdf(
+        folder / "Mutasi Rekening BRI-Januari 2026.pdf",
+        bri_statement_lines(5_000_000, BRI_ROWS),
+    )
     write_scanned_pdf(folder / "BNI_Mutasi_Januari_2026.pdf")
     write_cash_report(folder / "Cash Report BRI-PT Contoh.xlsx")
     (folder / "Bukti" / "photo_1.jpg").write_bytes(b"\xff\xd8\xff receipt one")
@@ -260,12 +380,20 @@ SOP_LINES = [
 ]
 
 QA_PARAGRAPHS = [
-    "No", "Pertanyaan", "Jawaban",
+    "No",
+    "Pertanyaan",
+    "Jawaban",
     "Rekening dan Sumber Data",
-    "1", "Rekening apa saja yang dipakai?", "BRI, BNI, Bank Jago & Kas Operasional",
-    "2", "Apakah mutasi sudah lengkap?", "Akan dicek",
+    "1",
+    "Rekening apa saja yang dipakai?",
+    "BRI, BNI, Bank Jago & Kas Operasional",
+    "2",
+    "Apakah mutasi sudah lengkap?",
+    "Akan dicek",
     "Kategori",
-    "3", "Bunga masuk kategori apa?", "Bunga masuk kategori sendiri.",
+    "3",
+    "Bunga masuk kategori apa?",
+    "Bunga masuk kategori sendiri.",
 ]
 
 
@@ -278,9 +406,11 @@ def write_docx(path: Path, paragraphs: list[str]) -> Path:
         f'<w:r><w:t xml:space="preserve">{escape(text)}</w:t></w:r></w:p>'
         for text in paragraphs
     )
-    xml = ('<?xml version="1.0" encoding="UTF-8"?><w:document '
-           'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
-           f'<w:body><w:tbl><w:tblPr/><w:tr><w:tc><w:tcPr/>{body}</w:tc></w:tr></w:tbl></w:body></w:document>')
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?><w:document '
+        'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        f"<w:body><w:tbl><w:tblPr/><w:tr><w:tc><w:tcPr/>{body}</w:tc></w:tr></w:tbl></w:body></w:document>"
+    )
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr("word/document.xml", xml)
     return path

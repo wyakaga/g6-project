@@ -32,7 +32,10 @@ def build_graph(checkpointer=None):
     for parser in PARSERS:
         g.add_edge("intake", parser)
     g.add_edge("parse_policy", "embed_policy")
-    g.add_edge(["parse_mutation", "parse_cash_report", "read_receipt", "embed_policy"], "validate")
+    g.add_edge(
+        ["parse_mutation", "parse_cash_report", "read_receipt", "embed_policy"],
+        "validate",
+    )
     g.add_edge("validate", "persist")
     g.add_edge("persist", END)
 

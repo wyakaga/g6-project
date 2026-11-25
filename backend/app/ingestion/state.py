@@ -11,23 +11,25 @@ class BankLine(TypedDict):
     account: Account
 
     # includes time on receipt photos
-    posted_at: str 
+    posted_at: str
     description: str
     direction: Direction
     amount: int
     balance: int | None
 
+
 class StatementSummary(TypedDict):
     """Summary block at the end of a bank statement, as printed by the bank.
     Used to prove the parser didn't miss or invent any line."""
+
     doc_id: str
     account: Account
-    period_start: str | None   # "2026-01-01"
-    period_end: str | None     # "2026-01-31"
-    opening_balance: int       # Saldo Awal
-    total_out: int             # Total Transaksi Debet  (bank: debit = OUT)
-    total_in: int              # Total Transaksi Kredit (bank: credit = IN)
-    closing_balance: int       # Saldo Akhir
+    period_start: str | None  # "2026-01-01"
+    period_end: str | None  # "2026-01-31"
+    opening_balance: int  # Saldo Awal
+    total_out: int  # Total Transaksi Debet  (bank: debit = OUT)
+    total_in: int  # Total Transaksi Kredit (bank: credit = IN)
+    closing_balance: int  # Saldo Akhir
 
 
 class BookEntry(TypedDict):
@@ -43,6 +45,7 @@ class BookEntry(TypedDict):
     direction: Direction
     amount: int
     balance: int | None
+
 
 class BookSummary(TypedDict):
     doc_id: str
@@ -65,6 +68,7 @@ class Evidence(TypedDict):
     note: str | None
     channel: str | None
     account: Account | None
+
 
 class PolicyDocument(TypedDict):
     doc_id: str
@@ -98,4 +102,3 @@ class IngestState(TypedDict):
     policy_documents: NotRequired[list[PolicyDocument]]
     policy_chunks: NotRequired[list[PolicyChunk]]
     issues: NotRequired[Annotated[list[Issue], operator.add]]
-

@@ -13,8 +13,15 @@ from app.closing.runner import answer_review, pending_review, run_closing
 def test_closing_pauses_for_review_then_finishes(px, ingested, scripted_llm, tmp_path):
     checkpointer = InMemorySaver()
     packets = str(tmp_path / "packets")
-    paused = run_closing("2026-01", px=px, store=ingested, llm=scripted_llm, checkpointer=checkpointer,
-                         run_id="close-1", packet_dir=packets)
+    paused = run_closing(
+        "2026-01",
+        px=px,
+        store=ingested,
+        llm=scripted_llm,
+        checkpointer=checkpointer,
+        run_id="close-1",
+        packet_dir=packets,
+    )
     items = pending_review(paused)
     assert [i["description"] for i in items] == ["Transfer BNI - PT VENDOR TIGA"]
     stored = review_items_for_run(ingested, "close-1")
@@ -22,8 +29,15 @@ def test_closing_pauses_for_review_then_finishes(px, ingested, scripted_llm, tmp
     assert stored[0]["suggestion"] == items[0]["suggestion"]
     assert latest_closing(ingested, "2026-01") is None
 
-    done = answer_review("close-1", {items[0]["id"]: "Biaya-Operasional"}, px=px, store=ingested,
-                         checkpointer=checkpointer, llm=scripted_llm, packet_dir=packets)
+    done = answer_review(
+        "close-1",
+        {items[0]["id"]: "Biaya-Operasional"},
+        px=px,
+        store=ingested,
+        checkpointer=checkpointer,
+        llm=scripted_llm,
+        packet_dir=packets,
+    )
     answered = review_items_for_run(ingested, "close-1")
     assert answered[0]["status"] == "answered"
     assert answered[0]["answered_category"] == "Biaya-Operasional"
@@ -35,11 +49,23 @@ def test_closing_pauses_for_review_then_finishes(px, ingested, scripted_llm, tmp
 
     pnl = done["pnl"]
     assert pnl["revenue"] == 250_000
-    assert pnl["net_profit"] == pnl["revenue"] + pnl["other_income"] - pnl["cogs"] - pnl["opex"] \
-        - pnl["other_expense"] - pnl["tax"]
+    assert (
+        pnl["net_profit"]
+        == pnl["revenue"]
+        + pnl["other_income"]
+        - pnl["cogs"]
+        - pnl["opex"]
+        - pnl["other_expense"]
+        - pnl["tax"]
+    )
     closing = latest_closing(ingested, "2026-01")
-    assert closing["run_id"] == "close-1" and json.loads(closing["pnl"])["net_profit"] == pnl["net_profit"]
-    assert len(rows(ingested, "SELECT * FROM ledger_entries WHERE run_id = ?", ("close-1",))) == len(done["ledger"])
+    assert (
+        closing["run_id"] == "close-1"
+        and json.loads(closing["pnl"])["net_profit"] == pnl["net_profit"]
+    )
+    assert len(
+        rows(ingested, "SELECT * FROM ledger_entries WHERE run_id = ?", ("close-1",))
+    ) == len(done["ledger"])
     assert rows(ingested, "SELECT category FROM category_rules") == []
 
     folder = Path(done["packet_path"])
@@ -50,12 +76,33 @@ def test_closing_pauses_for_review_then_finishes(px, ingested, scripted_llm, tmp
 
 def test_answer_without_notes_is_not_learned(px, ingested, scripted_llm, tmp_path):
     checkpointer = InMemorySaver()
-    paused = run_closing("2026-01", px=px, store=ingested, llm=scripted_llm, checkpointer=checkpointer,
-                         run_id="b", packet_dir=str(tmp_path))
-    answer_review("b", {pending_review(paused)[0]["id"]: "Biaya-Operasional"}, px=px, store=ingested,
-                  checkpointer=checkpointer, llm=scripted_llm, packet_dir=str(tmp_path))
-    again = run_closing("2026-01", px=px, store=ingested, llm=scripted_llm, checkpointer=InMemorySaver(),
-                        run_id="c", packet_dir=str(tmp_path))
+    paused = run_closing(
+        "2026-01",
+        px=px,
+        store=ingested,
+        llm=scripted_llm,
+        checkpointer=checkpointer,
+        run_id="b",
+        packet_dir=str(tmp_path),
+    )
+    answer_review(
+        "b",
+        {pending_review(paused)[0]["id"]: "Biaya-Operasional"},
+        px=px,
+        store=ingested,
+        checkpointer=checkpointer,
+        llm=scripted_llm,
+        packet_dir=str(tmp_path),
+    )
+    again = run_closing(
+        "2026-01",
+        px=px,
+        store=ingested,
+        llm=scripted_llm,
+        checkpointer=InMemorySaver(),
+        run_id="c",
+        packet_dir=str(tmp_path),
+    )
     assert len(pending_review(again)) == 1
 
 
@@ -64,12 +111,24 @@ def test_learned_rule_from_notes_is_applied():
     from app.ledger.matching import from_bank_line
 
     def make(i, note):
-        t = from_bank_line({"id": str(i), "account": "BNI", "posted_at": "2026-01-05T10:00:00", "direction": "out",
-                            "amount": 1_000, "description": "Transfer BNI - PT FLIPTECH LENTERA"})
+        t = from_bank_line(
+            {
+                "id": str(i),
+                "account": "BNI",
+                "posted_at": "2026-01-05T10:00:00",
+                "direction": "out",
+                "amount": 1_000,
+                "description": "Transfer BNI - PT FLIPTECH LENTERA",
+            }
+        )
         t["notes"].append(note)
         return t
 
-    reviewed, same, other = make(1, "Iuran Jumat Berkah"), make(2, "Iuran Jumat Berkah"), make(3, "Mocaf 50 kg")
+    reviewed, same, other = (
+        make(1, "Iuran Jumat Berkah"),
+        make(2, "Iuran Jumat Berkah"),
+        make(3, "Mocaf 50 kg"),
+    )
     rules = {learned_key(reviewed): "Biaya-Sosial"}
     pending = apply_rules([same, other], rules)
     assert same["category"] == "Biaya-Sosial" and pending == [other]
@@ -77,8 +136,16 @@ def test_learned_rule_from_notes_is_applied():
 
 
 def test_auto_accept_and_no_llm(px, ingested, tmp_path):
-    out = run_closing("2026-01", px=px, store=ingested, llm=None, checkpointer=InMemorySaver(), run_id="x",
-                      packet_dir=str(tmp_path), auto_accept_review=True)
+    out = run_closing(
+        "2026-01",
+        px=px,
+        store=ingested,
+        llm=None,
+        checkpointer=InMemorySaver(),
+        run_id="x",
+        packet_dir=str(tmp_path),
+        auto_accept_review=True,
+    )
     codes = {i["code"] for i in out["issues"]}
     assert {"llm_off", "review_auto_accepted"} <= codes
     assert out["verdict"]["used_template"] and out["verdict"]["passed"]
@@ -86,6 +153,13 @@ def test_auto_accept_and_no_llm(px, ingested, tmp_path):
 
 
 def test_empty_period(px, ingested, tmp_path):
-    out = run_closing("2030-01", px=px, store=ingested, checkpointer=InMemorySaver(), run_id="e",
-                      packet_dir=str(tmp_path), auto_accept_review=True)
+    out = run_closing(
+        "2030-01",
+        px=px,
+        store=ingested,
+        checkpointer=InMemorySaver(),
+        run_id="e",
+        packet_dir=str(tmp_path),
+        auto_accept_review=True,
+    )
     assert "period_empty" in {i["code"] for i in out["issues"]}

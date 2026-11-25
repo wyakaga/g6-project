@@ -7,13 +7,29 @@ from statistics import median
 from .ocr import OcrPage, OcrWord
 
 MONTHS = {
-    "jan": 1, "feb": 2, "mar": 3, "apr": 4, "mei": 5, "may": 5, "jun": 6, "jul": 7,
-    "agu": 8, "agt": 8, "aug": 8, "sep": 9, "okt": 10, "oct": 10, "nov": 11,
-    "des": 12, "dec": 12,
+    "jan": 1,
+    "feb": 2,
+    "mar": 3,
+    "apr": 4,
+    "mei": 5,
+    "may": 5,
+    "jun": 6,
+    "jul": 7,
+    "agu": 8,
+    "agt": 8,
+    "aug": 8,
+    "sep": 9,
+    "okt": 10,
+    "oct": 10,
+    "nov": 11,
+    "des": 12,
+    "dec": 12,
 }
 ROW_DATE_RE = re.compile(r"^(\d{1,2})\s+([A-Za-z]{3,})\s+(\d{4})$")
 TIME_RE = re.compile(r"(\d{1,2})[:.](\d{2})[:.](\d{2})")
-PERIOD_RE = re.compile(r"periode\s*:?\s*(\d{1,2})\s*-\s*(\d{1,2})\s+([a-z]+)\s+(\d{4})", re.IGNORECASE)
+PERIOD_RE = re.compile(
+    r"periode\s*:?\s*(\d{1,2})\s*-\s*(\d{1,2})\s+([a-z]+)\s+(\d{4})", re.IGNORECASE
+)
 MINUS_SIGNS = ("-", "−", "–")
 
 DATE_COLUMN_END = 0.21
@@ -78,7 +94,8 @@ def parse_summary(page: OcrPage) -> dict | None:
             return None
         anchor = min(labels, key=lambda w: w.cy)
         below = [
-            w for w in page.words
+            w
+            for w in page.words
             if w.cy > anchor.cy
             and w.cy - anchor.cy < 4 * anchor.height
             and abs(w.cx - anchor.cx) < 0.1 * page.width
@@ -100,7 +117,11 @@ def parse_summary(page: OcrPage) -> dict | None:
 
 def parse_rows(page: OcrPage) -> tuple[list[dict], list[str]]:
     anchors = sorted(
-        (w for w in page.words if column(w, page) == "date" and ROW_DATE_RE.match(w.text.strip())),
+        (
+            w
+            for w in page.words
+            if column(w, page) == "date" and ROW_DATE_RE.match(w.text.strip())
+        ),
         key=lambda w: w.cy,
     )
     if not anchors:
@@ -113,8 +134,15 @@ def parse_rows(page: OcrPage) -> tuple[list[dict], list[str]]:
     unreadable: list[str] = []
     for i, anchor in enumerate(anchors):
         top = anchor.cy - anchor.height
-        bottom = anchors[i + 1].cy - anchor.height if i + 1 < len(anchors) else top + gap
-        cells: dict[str, list[OcrWord]] = {"date": [], "description": [], "amount": [], "balance": []}
+        bottom = (
+            anchors[i + 1].cy - anchor.height if i + 1 < len(anchors) else top + gap
+        )
+        cells: dict[str, list[OcrWord]] = {
+            "date": [],
+            "description": [],
+            "amount": [],
+            "balance": [],
+        }
         for word in sorted(page.words, key=lambda w: (w.cy, w.x0)):
             if word is not anchor and top <= word.cy < bottom:
                 cells[column(word, page)].append(word)
@@ -128,16 +156,20 @@ def parse_rows(page: OcrPage) -> tuple[list[dict], list[str]]:
         if posted is None or amount is None:
             unreadable.append(anchor.text)
             continue
-        rows.append({
-            "posted_at": posted,
-            "description": " ".join(w.text for w in cells["description"]),
-            "amount": amount,
-            "balance": abs(balance) if balance is not None else None,
-        })
+        rows.append(
+            {
+                "posted_at": posted,
+                "description": " ".join(w.text for w in cells["description"]),
+                "amount": amount,
+                "balance": abs(balance) if balance is not None else None,
+            }
+        )
     return rows, unreadable
 
 
-def parse_bni_statement(pages: list[OcrPage]) -> tuple[list[StatementRow], dict | None, list[str]]:
+def parse_bni_statement(
+    pages: list[OcrPage],
+) -> tuple[list[StatementRow], dict | None, list[str]]:
     summary = parse_summary(pages[0]) if pages else None
 
     raw_rows: list[dict] = []
@@ -152,17 +184,23 @@ def parse_bni_statement(pages: list[OcrPage]) -> tuple[list[StatementRow], dict 
     for row in raw_rows:
         magnitude = abs(row["amount"])
         balance = row["balance"]
-        if previous is not None and balance is not None and abs(balance - previous) == magnitude:
+        if (
+            previous is not None
+            and balance is not None
+            and abs(balance - previous) == magnitude
+        ):
             is_out = balance < previous
         else:
             is_out = row["amount"] < 0
-        rows.append((
-            row["posted_at"],
-            row["description"],
-            magnitude if is_out else 0,
-            0 if is_out else magnitude,
-            balance,
-        ))
+        rows.append(
+            (
+                row["posted_at"],
+                row["description"],
+                magnitude if is_out else 0,
+                0 if is_out else magnitude,
+                balance,
+            )
+        )
         if balance is not None:
             previous = balance
     return rows, summary, unreadable

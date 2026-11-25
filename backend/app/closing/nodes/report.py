@@ -19,8 +19,11 @@ def counts(state: ClosingState) -> dict:
     return {
         "jumlah_transaksi": len(transactions),
         "transaksi_dengan_bukti": sum(1 for t in transactions if t["evidence_ids"]),
-        "transaksi_ditinjau": sources.get("pic", 0) + len(state.get("review_queue", [])),
-        "transfer_antar_rekening": sum(1 for t in transactions if t["kind"] == "internal_transfer"),
+        "transaksi_ditinjau": sources.get("pic", 0)
+        + len(state.get("review_queue", [])),
+        "transfer_antar_rekening": sum(
+            1 for t in transactions if t["kind"] == "internal_transfer"
+        ),
     }
 
 
@@ -39,7 +42,9 @@ def report(state: ClosingState, runtime: Runtime[ClosingContext]) -> dict:
                 try:
                     candidate = write_report(llm, runtime.context.px, facts, feedback)
                 except Exception as error:
-                    issues.append(Issue(doc_id=None, code="llm_error", message=f"report: {error}"))
+                    issues.append(
+                        Issue(doc_id=None, code="llm_error", message=f"report: {error}")
+                    )
                     break
                 bad = unsupported_numbers(candidate, facts)
                 if candidate.strip() and not bad:
@@ -50,12 +55,21 @@ def report(state: ClosingState, runtime: Runtime[ClosingContext]) -> dict:
         if used_template:
             text = template_report(facts)
             if attempts:
-                issues.append(Issue(doc_id=None, code="number_gate_fallback",
-                                    message=f"narrative used numbers not in the facts ({', '.join(bad)}); "
-                                            "template used instead"))
+                issues.append(
+                    Issue(
+                        doc_id=None,
+                        code="number_gate_fallback",
+                        message=f"narrative used numbers not in the facts ({', '.join(bad)}); "
+                        "template used instead",
+                    )
+                )
         final_bad = unsupported_numbers(text, facts)
-        verdict = Verdict(passed=not final_bad, unsupported_numbers=final_bad, attempts=attempts,
-                          used_template=used_template)
+        verdict = Verdict(
+            passed=not final_bad,
+            unsupported_numbers=final_bad,
+            attempts=attempts,
+            used_template=used_template,
+        )
         span.set_attribute("ctb.passed", verdict["passed"])
         span.set_attribute("ctb.attempts", attempts)
         span.set_attribute("ctb.used_template", used_template)

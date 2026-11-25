@@ -23,7 +23,10 @@ def can_resume(ctx: AppContext, run_id: str) -> bool:
     if ctx.checkpointer is None:
         return False
     try:
-        return ctx.checkpointer.get_tuple({"configurable": {"thread_id": run_id}}) is not None
+        return (
+            ctx.checkpointer.get_tuple({"configurable": {"thread_id": run_id}})
+            is not None
+        )
     except Exception:
         return False
 
@@ -39,7 +42,10 @@ def create_closing(body: ClosingBody, ctx: AppContext = Depends(get_ctx)) -> dic
         raise HTTPException(status_code=400, detail="period harus berbentuk YYYY-MM")
     active = ctx.jobs.active_for("closing", "period", body.period)
     if active:
-        raise HTTPException(status_code=409, detail=f"closing untuk {body.period} masih berjalan: {active['id']}")
+        raise HTTPException(
+            status_code=409,
+            detail=f"closing untuk {body.period} masih berjalan: {active['id']}",
+        )
     job = start_closing(ctx, body.period, body.auto_accept)
     return {"job": job}
 
@@ -63,21 +69,33 @@ def get_review(run_id: str, ctx: AppContext = Depends(get_ctx)) -> dict:
 
 
 @router.post("/{run_id}/review")
-def post_review(run_id: str, body: ReviewBody, role_name: str = Depends(role),
-                ctx: AppContext = Depends(get_ctx)) -> dict:
+def post_review(
+    run_id: str,
+    body: ReviewBody,
+    role_name: str = Depends(role),
+    ctx: AppContext = Depends(get_ctx),
+) -> dict:
     require_reviewer(role_name)
     payload = review_payload(ctx.store, run_id)
     if payload is None:
         raise HTTPException(status_code=404, detail="antrean tinjauan tidak ditemukan")
     pending = [item for item in payload["items"] if item["status"] == "pending"]
     if not pending:
-        raise HTTPException(status_code=409, detail="tidak ada item yang menunggu tinjauan")
-    invalid = [category for category in body.answers.values() if category not in BY_NAME]
+        raise HTTPException(
+            status_code=409, detail="tidak ada item yang menunggu tinjauan"
+        )
+    invalid = [
+        category for category in body.answers.values() if category not in BY_NAME
+    ]
     if invalid:
-        raise HTTPException(status_code=400, detail=f"kategori tidak dikenal: {invalid[0]}")
+        raise HTTPException(
+            status_code=400, detail=f"kategori tidak dikenal: {invalid[0]}"
+        )
     if not can_resume(ctx, run_id):
-        raise HTTPException(status_code=409,
-                            detail="checkpoint untuk run ini tidak ada di server ini; jalankan closing baru")
+        raise HTTPException(
+            status_code=409,
+            detail="checkpoint untuk run ini tidak ada di server ini; jalankan closing baru",
+        )
     job = start_review(ctx, run_id, body.answers)
     return {"job": job}
 
@@ -91,9 +109,15 @@ def get_packet(run_id: str, ctx: AppContext = Depends(get_ctx)) -> dict:
 
 
 @router.get("/{run_id}/packet/{filename}")
-def download_packet_file(run_id: str, filename: str, ctx: AppContext = Depends(get_ctx)) -> FileResponse:
+def download_packet_file(
+    run_id: str, filename: str, ctx: AppContext = Depends(get_ctx)
+) -> FileResponse:
     detail = closing_detail(ctx.store, run_id)
-    if detail is None or detail["closing"] is None or not detail["closing"].get("packet_path"):
+    if (
+        detail is None
+        or detail["closing"] is None
+        or not detail["closing"].get("packet_path")
+    ):
         raise HTTPException(status_code=404, detail="packet tidak tersedia")
     if "/" in filename or "\\" in filename or filename in (".", ".."):
         raise HTTPException(status_code=400, detail="nama file tidak valid")
@@ -103,5 +127,8 @@ def download_packet_file(run_id: str, filename: str, ctx: AppContext = Depends(g
     path = folder / filename
     if not path.exists() or not path.is_file():
         raise HTTPException(status_code=404, detail="file packet tidak ditemukan")
-    return FileResponse(path, filename=filename,
-                        media_type=mimetypes.guess_type(filename)[0] or "application/octet-stream")
+    return FileResponse(
+        path,
+        filename=filename,
+        media_type=mimetypes.guess_type(filename)[0] or "application/octet-stream",
+    )

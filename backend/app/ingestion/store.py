@@ -248,9 +248,7 @@ class IngestStore:
             import psycopg
 
             self.dialect = "postgres"
-            self.connection = PgConnection(
-                psycopg.connect(self.path, autocommit=True)
-            )
+            self.connection = PgConnection(psycopg.connect(self.path, autocommit=True))
             with self.lock, self.connection:
                 self.connection.executescript(SCHEMA_POSTGRES)
                 self.connection.execute(
@@ -265,11 +263,15 @@ class IngestStore:
         self._add_missing_columns("policy_chunks", {"embed_model": "TEXT"})
 
     def _add_missing_columns(self, table: str, columns: dict[str, str]) -> None:
-        existing = {row[1] for row in self.connection.execute(f"PRAGMA table_info({table})")}
+        existing = {
+            row[1] for row in self.connection.execute(f"PRAGMA table_info({table})")
+        }
         with self.connection:
             for name, kind in columns.items():
                 if name not in existing:
-                    self.connection.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
+                    self.connection.execute(
+                        f"ALTER TABLE {table} ADD COLUMN {name} {kind}"
+                    )
 
     def close(self) -> None:
         self.connection.close()
@@ -284,7 +286,9 @@ class IngestStore:
         if not ids:
             return set()
         marks = ",".join("?" * len(ids))
-        rows = self.connection.execute(f"SELECT id FROM documents WHERE id IN ({marks})", ids)
+        rows = self.connection.execute(
+            f"SELECT id FROM documents WHERE id IN ({marks})", ids
+        )
         return {row[0] for row in rows}
 
     def save_run(self, state: IngestState) -> dict[str, int]:
@@ -308,42 +312,104 @@ class IngestStore:
                        ON CONFLICT(id) DO UPDATE SET
                            path = excluded.path, source = excluded.source,
                            last_seen_at = excluded.last_seen_at, last_run_id = excluded.last_run_id""",
-                    (d["id"], d["hash"], d["mime"], d["doc_type"], d["account"], d["source"],
-                     d["path"], stamp, stamp, run_id),
+                    (
+                        d["id"],
+                        d["hash"],
+                        d["mime"],
+                        d["doc_type"],
+                        d["account"],
+                        d["source"],
+                        d["path"],
+                        stamp,
+                        stamp,
+                        run_id,
+                    ),
                 )
 
             statement_docs = {line["doc_id"] for line in state.get("bank_lines", [])}
-            statement_docs |= {s["doc_id"] for s in state.get("statement_summaries", [])}
+            statement_docs |= {
+                s["doc_id"] for s in state.get("statement_summaries", [])
+            }
             for doc_id in statement_docs:
                 c.execute("DELETE FROM bank_lines WHERE doc_id = ?", (doc_id,))
                 c.execute("DELETE FROM statement_summaries WHERE doc_id = ?", (doc_id,))
             c.executemany(
                 "INSERT INTO bank_lines VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                [(l["id"], l["doc_id"], l["account"], l["posted_at"], l["description"],
-                  l["direction"], l["amount"], l["balance"]) for l in state.get("bank_lines", [])],
+                [
+                    (
+                        l["id"],
+                        l["doc_id"],
+                        l["account"],
+                        l["posted_at"],
+                        l["description"],
+                        l["direction"],
+                        l["amount"],
+                        l["balance"],
+                    )
+                    for l in state.get("bank_lines", [])
+                ],
             )
             c.executemany(
                 "INSERT INTO statement_summaries VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                [(s["doc_id"], s["account"], s["period_start"], s["period_end"], s["opening_balance"],
-                  s["total_out"], s["total_in"], s["closing_balance"])
-                 for s in state.get("statement_summaries", [])],
+                [
+                    (
+                        s["doc_id"],
+                        s["account"],
+                        s["period_start"],
+                        s["period_end"],
+                        s["opening_balance"],
+                        s["total_out"],
+                        s["total_in"],
+                        s["closing_balance"],
+                    )
+                    for s in state.get("statement_summaries", [])
+                ],
             )
 
             book_docs = {e["doc_id"] for e in state.get("book_entries", [])}
             book_docs |= {s["doc_id"] for s in state.get("book_summaries", [])}
             for doc_id in book_docs:
-                c.execute("DELETE FROM book_entries WHERE doc_id = ? AND period = ?", (doc_id, period))
-                c.execute("DELETE FROM book_summaries WHERE doc_id = ? AND period = ?", (doc_id, period))
+                c.execute(
+                    "DELETE FROM book_entries WHERE doc_id = ? AND period = ?",
+                    (doc_id, period),
+                )
+                c.execute(
+                    "DELETE FROM book_summaries WHERE doc_id = ? AND period = ?",
+                    (doc_id, period),
+                )
             c.executemany(
                 "INSERT INTO book_entries VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                [(e["id"], e["doc_id"], period, e["account"], e["sheet"], e["row"], e["date"],
-                  e["description"], e["category"], e["counterparty"], e["direction"], e["amount"],
-                  e["balance"]) for e in state.get("book_entries", [])],
+                [
+                    (
+                        e["id"],
+                        e["doc_id"],
+                        period,
+                        e["account"],
+                        e["sheet"],
+                        e["row"],
+                        e["date"],
+                        e["description"],
+                        e["category"],
+                        e["counterparty"],
+                        e["direction"],
+                        e["amount"],
+                        e["balance"],
+                    )
+                    for e in state.get("book_entries", [])
+                ],
             )
             c.executemany(
                 "INSERT INTO book_summaries VALUES (?, ?, ?, ?, ?)",
-                [(s["doc_id"], s["period"], s["account"], s["sheet"], s["opening_balance"])
-                 for s in state.get("book_summaries", [])],
+                [
+                    (
+                        s["doc_id"],
+                        s["period"],
+                        s["account"],
+                        s["sheet"],
+                        s["opening_balance"],
+                    )
+                    for s in state.get("book_summaries", [])
+                ],
             )
 
             c.executemany(
@@ -355,9 +421,23 @@ class IngestStore:
                        fee = excluded.fee, total = excluded.total, payer = excluded.payer,
                        payee = excluded.payee, note = excluded.note,
                        channel = excluded.channel, account = excluded.account""",
-                [(e["id"], e["doc_id"], e["kind"], e["date"], e["amount"], e["fee"], e["total"],
-                  e["payer"], e["payee"], e["note"], e.get("channel"), e.get("account"))
-                 for e in state.get("evidences", [])],
+                [
+                    (
+                        e["id"],
+                        e["doc_id"],
+                        e["kind"],
+                        e["date"],
+                        e["amount"],
+                        e["fee"],
+                        e["total"],
+                        e["payer"],
+                        e["payee"],
+                        e["note"],
+                        e.get("channel"),
+                        e.get("account"),
+                    )
+                    for e in state.get("evidences", [])
+                ],
             )
 
             policy_docs = {chunk["doc_id"] for chunk in state.get("policy_chunks", [])}
@@ -367,17 +447,36 @@ class IngestStore:
             c.executemany(
                 """INSERT INTO policy_chunks (id, doc_id, title, section, ord, text, embedding, embed_model)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                [(p["id"], p["doc_id"], p["title"], p["section"], p["order"], p["text"],
-                  to_blob(p["embedding"]) if p.get("embedding") else None, p.get("embed_model"))
-                 for p in state.get("policy_chunks", [])],
+                [
+                    (
+                        p["id"],
+                        p["doc_id"],
+                        p["title"],
+                        p["section"],
+                        p["order"],
+                        p["text"],
+                        to_blob(p["embedding"]) if p.get("embedding") else None,
+                        p.get("embed_model"),
+                    )
+                    for p in state.get("policy_chunks", [])
+                ],
             )
             c.executemany(
                 """INSERT INTO policy_documents VALUES (?, ?, ?, ?, ?, ?)
                    ON CONFLICT(doc_id) DO UPDATE SET title = excluded.title, markdown = excluded.markdown,
                        images_found = excluded.images_found, images_described = excluded.images_described,
                        updated_at = excluded.updated_at""",
-                [(p["doc_id"], p["title"], p["markdown"], p["images_found"], p["images_described"], stamp)
-                 for p in state.get("policy_documents", [])],
+                [
+                    (
+                        p["doc_id"],
+                        p["title"],
+                        p["markdown"],
+                        p["images_found"],
+                        p["images_described"],
+                        stamp,
+                    )
+                    for p in state.get("policy_documents", [])
+                ],
             )
 
             new_documents = len({d["id"] for d in documents} - known)
@@ -403,11 +502,17 @@ class IngestStore:
                 [(run_id, i["doc_id"], i["code"], i["message"]) for i in issues],
             )
 
-        return {"documents": len(documents), "new_documents": new_documents, "issues": len(issues)}
+        return {
+            "documents": len(documents),
+            "new_documents": new_documents,
+            "issues": len(issues),
+        }
 
     def load_llm(self, key: str) -> str | None:
         with self.lock:
-            row = self.connection.execute("SELECT text FROM llm_cache WHERE key = ?", (key,)).fetchone()
+            row = self.connection.execute(
+                "SELECT text FROM llm_cache WHERE key = ?", (key,)
+            ).fetchone()
         return row[0] if row else None
 
     def save_llm(self, key: str, model: str, text: str) -> None:
@@ -429,12 +534,15 @@ class IngestStore:
     def load_ocr(self, image_hash: str) -> OcrPage | None:
         with self.lock:
             row = self.connection.execute(
-                "SELECT width, height, words FROM ocr_cache WHERE image_hash = ?", (image_hash,)
+                "SELECT width, height, words FROM ocr_cache WHERE image_hash = ?",
+                (image_hash,),
             ).fetchone()
         if row is None:
             return None
         width, height, words = row
-        return OcrPage(width=width, height=height, words=[OcrWord(**w) for w in json.loads(words)])
+        return OcrPage(
+            width=width, height=height, words=[OcrWord(**w) for w in json.loads(words)]
+        )
 
     def save_ocr(self, image_hash: str, page: OcrPage) -> None:
         words = json.dumps([w.__dict__ for w in page.words], ensure_ascii=False)

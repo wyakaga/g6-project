@@ -11,15 +11,26 @@ from .conftest import scripted_reply
 
 
 def tx(i, direction, amount, description, account="BNI", notes=()):
-    t = from_bank_line({"id": str(i), "account": account, "posted_at": "2026-01-05T10:00:00",
-                        "direction": direction, "amount": amount, "description": description})
+    t = from_bank_line(
+        {
+            "id": str(i),
+            "account": account,
+            "posted_at": "2026-01-05T10:00:00",
+            "direction": direction,
+            "amount": amount,
+            "description": description,
+        }
+    )
     t["notes"] += list(notes)
     return t
 
 
 def test_canonical_aliases_and_ambiguous_labels():
     assert canonical("Beban Operasional-R&D") == "Biaya-R&D"
-    assert canonical("Biaya-Perlengkapan Kantor dan Aministrasi") == "Biaya-Perlengkapan Kantor dan Administrasi"
+    assert (
+        canonical("Biaya-Perlengkapan Kantor dan Aministrasi")
+        == "Biaya-Perlengkapan Kantor dan Administrasi"
+    )
     assert canonical("Persediaan") == "Bahan Baku"
     assert canonical("Transfer Antar Bank") is None
 
@@ -53,21 +64,49 @@ def test_llm_batch_is_split_when_answer_is_broken(px):
 
 def test_llm_category_against_direction_goes_to_review(px):
     t = tx(1, "out", 10, "x")
-    categorize_with_llm(FakeLlm(reply=lambda m: '{"items": [{"id": "bank:1", "category": '
-                                               '"Pendapatan Usaha (Workshop)", "confidence": 0.99}]}'), px, [t])
+    categorize_with_llm(
+        FakeLlm(
+            reply=lambda m: (
+                '{"items": [{"id": "bank:1", "category": '
+                '"Pendapatan Usaha (Workshop)", "confidence": 0.99}]}'
+            )
+        ),
+        px,
+        [t],
+    )
     assert t["confidence"] <= 0.3 and needs_review(t)
 
 
 def test_pnl_and_invariants():
-    items = [tx(1, "in", 1_000_000, "jual"), tx(2, "out", 300_000, "tepung"), tx(3, "out", 100_000, "gaji"),
-             tx(4, "in", 500, "bunga"), tx(5, "out", 200_000, "pindah"), tx(6, "out", 2_500, "fee")]
-    for t, category in zip(items, ["Pendapatan Usaha (Penjualan Produk)", "Bahan Baku", "Biaya-Gaji Karyawan",
-                                   "Pendapatan Bunga", "Transfer Antar Rekening", "Biaya Admin Flip"]):
+    items = [
+        tx(1, "in", 1_000_000, "jual"),
+        tx(2, "out", 300_000, "tepung"),
+        tx(3, "out", 100_000, "gaji"),
+        tx(4, "in", 500, "bunga"),
+        tx(5, "out", 200_000, "pindah"),
+        tx(6, "out", 2_500, "fee"),
+    ]
+    for t, category in zip(
+        items,
+        [
+            "Pendapatan Usaha (Penjualan Produk)",
+            "Bahan Baku",
+            "Biaya-Gaji Karyawan",
+            "Pendapatan Bunga",
+            "Transfer Antar Rekening",
+            "Biaya Admin Flip",
+        ],
+    ):
         t["category"], t["confidence"], t["category_source"] = category, 1.0, "rule"
     ledger = build_ledger(items)
     pnl = compute_pnl(ledger)
-    assert (pnl["revenue"], pnl["cogs"], pnl["opex"], pnl["other_income"], pnl["other_expense"]) == (
-        1_000_000, 300_000, 100_000, 500, 2_500)
+    assert (
+        pnl["revenue"],
+        pnl["cogs"],
+        pnl["opex"],
+        pnl["other_income"],
+        pnl["other_expense"],
+    ) == (1_000_000, 300_000, 100_000, 500, 2_500)
     assert pnl["net_profit"] == 598_000
     assert pnl["outside_pnl"] == {"transfer": -200_000}
     summary = {"account": "BNI", "opening_balance": 0, "closing_balance": 398_000}
@@ -77,10 +116,28 @@ def test_pnl_and_invariants():
 
 
 def test_number_gate():
-    pnl = {"revenue": 15_250_000, "cogs": 0, "gross_profit": 15_250_000, "opex": 0, "operating_profit": 15_250_000,
-           "other_income": 0, "other_expense": 0, "tax": 0, "net_profit": 15_250_000, "by_category": {}}
+    pnl = {
+        "revenue": 15_250_000,
+        "cogs": 0,
+        "gross_profit": 15_250_000,
+        "opex": 0,
+        "operating_profit": 15_250_000,
+        "other_income": 0,
+        "other_expense": 0,
+        "tax": 0,
+        "net_profit": 15_250_000,
+        "by_category": {},
+    }
     facts = build_facts("2026-01", pnl, {"jumlah_transaksi": 9})
-    assert unsupported_numbers("Laba bersih Januari 2026 Rp15.250.000 dari 9 transaksi.", facts) == []
+    assert (
+        unsupported_numbers(
+            "Laba bersih Januari 2026 Rp15.250.000 dari 9 transaksi.", facts
+        )
+        == []
+    )
     assert unsupported_numbers("Laba bersih sekitar Rp15,25 juta.", facts) == []
-    assert unsupported_numbers("Naik 6,2% menjadi Rp16.000.000.", facts) == ["6,2%", "Rp16.000.000"]
+    assert unsupported_numbers("Naik 6,2% menjadi Rp16.000.000.", facts) == [
+        "6,2%",
+        "Rp16.000.000",
+    ]
     assert unsupported_numbers(template_report(facts), facts) == []

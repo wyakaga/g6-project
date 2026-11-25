@@ -2,7 +2,12 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from app.ingestion.bni_statement import parse_bni_statement, parse_summary, row_datetime, signed_amount
+from app.ingestion.bni_statement import (
+    parse_bni_statement,
+    parse_summary,
+    row_datetime,
+    signed_amount,
+)
 
 from .conftest import bni_page
 
@@ -15,16 +20,21 @@ def test_signed_amount():
 
 
 def test_row_datetime():
-    assert row_datetime("01 Jan 2026", "16:28:32 WIB") == datetime(2026, 1, 1, 16, 28, 32)
+    assert row_datetime("01 Jan 2026", "16:28:32 WIB") == datetime(
+        2026, 1, 1, 16, 28, 32
+    )
     assert row_datetime("05 Mei 2026", "") == datetime(2026, 5, 5)
     assert row_datetime("Saldo Awal", "") is None
 
 
 def test_parse_summary():
     assert parse_summary(bni_page()) == {
-        "period_start": "2026-01-01", "period_end": "2026-01-31",
-        "opening_balance": 1_000_000, "total_in": 250_000,
-        "total_out": 150_000, "closing_balance": 1_100_000,
+        "period_start": "2026-01-01",
+        "period_end": "2026-01-31",
+        "opening_balance": 1_000_000,
+        "total_in": 250_000,
+        "total_out": 150_000,
+        "closing_balance": 1_100_000,
     }
 
 

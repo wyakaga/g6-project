@@ -28,7 +28,9 @@ def build_graph(checkpointer=None):
     g.add_edge("reconcile", "categorize")
     g.add_edge("categorize", "review")
     g.add_edge("review", "ledger")
-    g.add_conditional_edges("ledger", invariants_passed, {"report": "report", "audit": "audit"})
+    g.add_conditional_edges(
+        "ledger", invariants_passed, {"report": "report", "audit": "audit"}
+    )
     g.add_edge("report", "audit")
     g.add_edge("audit", END)
     return g.compile(checkpointer=checkpointer)

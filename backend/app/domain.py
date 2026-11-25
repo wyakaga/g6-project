@@ -13,6 +13,7 @@ class RawInput(TypedDict):
     path: NotRequired[str]
     text: NotRequired[str]
 
+
 class Document(TypedDict):
     id: str
     hash: str
@@ -24,8 +25,8 @@ class Document(TypedDict):
     path: str | None
     text: str | None
 
+
 class Issue(TypedDict):
     doc_id: str | None
     code: str
     message: str
-

@@ -16,11 +16,18 @@ def load(state: ClosingState, runtime: Runtime[ClosingContext]) -> dict:
             span.set_attribute(f"ctb.n_{key}", len(data[key]))
     issues = []
     if not data["bank_lines"] and not data["book_entries"]:
-        issues.append(Issue(doc_id=None, code="period_empty",
-                            message=f"nothing ingested for {state['period']}; run ingestion first"))
+        issues.append(
+            Issue(
+                doc_id=None,
+                code="period_empty",
+                message=f"nothing ingested for {state['period']}; run ingestion first",
+            )
+        )
     return {
-        "bank_lines": data["bank_lines"], "statement_summaries": data["statement_summaries"],
-        "book_entries": data["book_entries"], "evidences": data["evidences"],
+        "bank_lines": data["bank_lines"],
+        "statement_summaries": data["statement_summaries"],
+        "book_entries": data["book_entries"],
+        "evidences": data["evidences"],
         "review_answers": {"__rules__": data["rules"]} if data["rules"] else {},
         "issues": issues,
     }

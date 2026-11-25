@@ -5,14 +5,30 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 MONTHS = {
-    "jan": 1, "feb": 2, "mar": 3, "apr": 4, "mei": 5, "may": 5, "jun": 6, "jul": 7,
-    "agu": 8, "agt": 8, "aug": 8, "sep": 9, "okt": 10, "oct": 10, "nov": 11,
-    "des": 12, "dec": 12,
+    "jan": 1,
+    "feb": 2,
+    "mar": 3,
+    "apr": 4,
+    "mei": 5,
+    "may": 5,
+    "jun": 6,
+    "jul": 7,
+    "agu": 8,
+    "agt": 8,
+    "aug": 8,
+    "sep": 9,
+    "okt": 10,
+    "oct": 10,
+    "nov": 11,
+    "des": 12,
+    "dec": 12,
 }
 ROW_DATE_RE = re.compile(
     r"^\s*(\d{1,2})\s*[-/ ]\s*(\d{1,2}|[A-Za-z]{3,})\s*[-/ ]\s*(\d{4}|\d{2})(?!\d)"
 )
-TIME_RE = re.compile(r"(?<!\d)(\d{1,2}):(\d{2})(?::(\d{2}))?(?!\d)\s*(?:wib|wita|wit)?", re.IGNORECASE)
+TIME_RE = re.compile(
+    r"(?<!\d)(\d{1,2}):(\d{2})(?::(\d{2}))?(?!\d)\s*(?:wib|wita|wit)?", re.IGNORECASE
+)
 MONEY_RE = re.compile(
     r"(?<![\w.,])([+\-−]?)\s?(?:rp\.?\s?|idr\s?)?"
     r"(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{2})?|\d+[.,]\d{2}|\d+)(?![\d.,]*\d)"
@@ -22,18 +38,25 @@ MONEY_RE = re.compile(
 OUT_MARKERS = ("db", "dr", "d")
 IN_MARKERS = ("cr", "kr", "k")
 SUMMARY_LABELS = {
-    "opening_balance": re.compile(r"saldo awal|opening balance|beginning balance", re.IGNORECASE),
-    "closing_balance": re.compile(r"saldo akhir|closing balance|ending balance", re.IGNORECASE),
+    "opening_balance": re.compile(
+        r"saldo awal|opening balance|beginning balance", re.IGNORECASE
+    ),
+    "closing_balance": re.compile(
+        r"saldo akhir|closing balance|ending balance", re.IGNORECASE
+    ),
     "total_in": re.compile(
         r"total\s+(?:transaksi\s+)?(?:kredit|credit|pemasukan|uang masuk|dana masuk)|mutasi kredit",
-        re.IGNORECASE),
+        re.IGNORECASE,
+    ),
     "total_out": re.compile(
         r"total\s+(?:transaksi\s+)?(?:debet|debit|pengeluaran|uang keluar|dana keluar)|mutasi debet",
-        re.IGNORECASE),
+        re.IGNORECASE,
+    ),
 }
 NUMERIC_PERIOD_RE = re.compile(
     r"(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})\s*(?:-|s/d|sd|to|sampai)\s*(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})",
-    re.IGNORECASE)
+    re.IGNORECASE,
+)
 NAMED_PERIOD_RE = re.compile(r"(\d{1,2})\s*-\s*(\d{1,2})\s+([A-Za-z]{3,})\s+(\d{4})")
 
 StatementRow = tuple[datetime, str, int, int, int | None]
@@ -81,7 +104,9 @@ def money_tokens(text: str) -> list[Money]:
     tokens: list[Money] = []
     for match in MONEY_RE.finditer(text):
         raw = match[2]
-        if re.search(r"[.,]\d{2}$", raw) and (len(raw) <= 6 or re.search(r"[.,]", raw[:-3])):
+        if re.search(r"[.,]\d{2}$", raw) and (
+            len(raw) <= 6 or re.search(r"[.,]", raw[:-3])
+        ):
             raw = raw[:-3]
         value = int(re.sub(r"\D", "", raw) or 0)
         sign = None
@@ -96,9 +121,13 @@ def money_tokens(text: str) -> list[Money]:
             sign = 1
         if not re.search(r"[.,]", match[2]):
             token_text = match.group(0).lstrip()
-            attached = re.match(r"[+\-−]?(?:rp\.?\s?|idr\s?)?\d", token_text, re.IGNORECASE)
-            has_marker = bool(match[1]) or bool(re.match(r"[+\-−]?(?:rp|idr)", token_text, re.IGNORECASE))
-            part_of_date = text[match.end():match.end() + 1] == "/"
+            attached = re.match(
+                r"[+\-−]?(?:rp\.?\s?|idr\s?)?\d", token_text, re.IGNORECASE
+            )
+            has_marker = bool(match[1]) or bool(
+                re.match(r"[+\-−]?(?:rp|idr)", token_text, re.IGNORECASE)
+            )
+            part_of_date = text[match.end() : match.end() + 1] == "/"
             if not (attached and has_marker) or part_of_date:
                 continue
         tokens.append(Money(value, sign, match.start(), match.end()))
@@ -121,9 +150,10 @@ def collect_rows(lines: list[str]) -> list[RawRow]:
     for row in rows:
         time = TIME_RE.search(row.text)
         if time:
-            row.posted_at = row.posted_at.replace(hour=int(time[1]), minute=int(time[2]),
-                                                  second=int(time[3] or 0))
-            row.text = row.text[:time.start()] + " " + row.text[time.end():]
+            row.posted_at = row.posted_at.replace(
+                hour=int(time[1]), minute=int(time[2]), second=int(time[3] or 0)
+            )
+            row.text = row.text[: time.start()] + " " + row.text[time.end() :]
         row.money = money_tokens(row.text)
     return rows
 
@@ -131,7 +161,7 @@ def collect_rows(lines: list[str]) -> list[RawRow]:
 def describe(row: RawRow) -> str:
     text = row.text
     for token in reversed(row.money):
-        text = text[:token.start] + " " + text[token.end:]
+        text = text[: token.start] + " " + text[token.end :]
     return " ".join(text.split())
 
 
@@ -142,7 +172,7 @@ def summary_value(lines: list[str], label: re.Pattern) -> int | None:
         match = label.search(line)
         if not match:
             continue
-        after = money_tokens(line[match.end():])
+        after = money_tokens(line[match.end() :])
         if after:
             return after[0].value
         if i + 1 < len(lines):
@@ -163,7 +193,10 @@ def statement_period(text: str) -> tuple[str | None, str | None]:
     match = NAMED_PERIOD_RE.search(text)
     if match and month_number(match[3]):
         year, month = int(match[4]), month_number(match[3])
-        return f"{year}-{month:02d}-{int(match[1]):02d}", f"{year}-{month:02d}-{int(match[2]):02d}"
+        return (
+            f"{year}-{month:02d}-{int(match[1]):02d}",
+            f"{year}-{month:02d}-{int(match[2]):02d}",
+        )
     return None, None
 
 
@@ -174,7 +207,8 @@ def columnar_summary(lines: list[str]) -> dict[str, int]:
         hits = sorted(
             (match.start(), key)
             for key, label in SUMMARY_LABELS.items()
-            for match in [label.search(line)] if match
+            for match in [label.search(line)]
+            if match
         )
         if len(hits) < 2 or money_tokens(line):
             continue
@@ -206,7 +240,11 @@ def resolve(row: RawRow, previous: int | None) -> tuple[int, bool, int | None] |
                 if amount_token is balance_token or not amount_token.value:
                     continue
                 if abs(balance_token.value - previous) == amount_token.value:
-                    return amount_token.value, balance_token.value < previous, balance_token.value
+                    return (
+                        amount_token.value,
+                        balance_token.value < previous,
+                        balance_token.value,
+                    )
 
     signed = [m for m in row.money if m.sign is not None and m.value]
     unsigned = [m for m in row.money if m.sign is None]
@@ -218,11 +256,17 @@ def resolve(row: RawRow, previous: int | None) -> tuple[int, bool, int | None] |
     others = row.money[:-1]
     candidates = [m for m in others if m.value]
     if len(candidates) == 1 and len(others) >= 2:
-        return candidates[0].value, others.index(candidates[0]) == 0, balance_token.value
+        return (
+            candidates[0].value,
+            others.index(candidates[0]) == 0,
+            balance_token.value,
+        )
     return None
 
 
-def parse_generic_statement(lines: list[str]) -> tuple[list[StatementRow], dict | None, list[str]]:
+def parse_generic_statement(
+    lines: list[str],
+) -> tuple[list[StatementRow], dict | None, list[str]]:
     lines = [line.strip() for line in lines if line and line.strip()]
     summary = parse_summary(lines)
     previous = summary.get("opening_balance") if summary else None
@@ -232,16 +276,29 @@ def parse_generic_statement(lines: list[str]) -> tuple[list[StatementRow], dict 
     for row in collect_rows(lines):
         if not row.money:
             continue
-        if re.search(SUMMARY_LABELS["opening_balance"], row.text) and len(row.money) <= 1:
+        if (
+            re.search(SUMMARY_LABELS["opening_balance"], row.text)
+            and len(row.money) <= 1
+        ):
             if previous is None and row.money:
                 previous = row.money[0].value
             continue
         resolved = resolve(row, previous)
         if resolved is None:
-            unreadable.append(f"{row.posted_at.date().isoformat()} {describe(row)[:40]}")
+            unreadable.append(
+                f"{row.posted_at.date().isoformat()} {describe(row)[:40]}"
+            )
             continue
         amount, is_out, balance = resolved
-        rows.append((row.posted_at, describe(row), amount if is_out else 0, 0 if is_out else amount, balance))
+        rows.append(
+            (
+                row.posted_at,
+                describe(row),
+                amount if is_out else 0,
+                0 if is_out else amount,
+                balance,
+            )
+        )
         previous = balance
 
     if summary and summary.get("partial"):

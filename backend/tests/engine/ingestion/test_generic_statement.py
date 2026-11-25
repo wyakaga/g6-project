@@ -41,8 +41,17 @@ MARKERS_NO_OPENING = [
 
 
 def test_money_tokens():
-    values = [(m.value, m.sign) for m in money_tokens("-Rp100.000 Rp900.000 75.000,00 DB 1,234.50 +12.00")]
-    assert values == [(100_000, -1), (900_000, None), (75_000, -1), (1_234, None), (12, 1)]
+    values = [
+        (m.value, m.sign)
+        for m in money_tokens("-Rp100.000 Rp900.000 75.000,00 DB 1,234.50 +12.00")
+    ]
+    assert values == [
+        (100_000, -1),
+        (900_000, None),
+        (75_000, -1),
+        (1_234, None),
+        (12, 1),
+    ]
     assert money_tokens("ref 8890406 jam 10:15") == []
     assert [m.value for m in money_tokens("Total Uang Masuk Rp0")] == [0]
     assert money_tokens("Periode 01/01/26 - 31/01/26") == []
@@ -52,12 +61,17 @@ def test_signed_rows_with_summary():
     rows, summary, unreadable = parse_generic_statement(SIGNED_WITH_SUMMARY)
     assert unreadable == []
     assert summary == {
-        "period_start": "2026-01-01", "period_end": "2026-01-31",
-        "opening_balance": 1_000_000, "closing_balance": 1_100_000,
-        "total_in": 250_000, "total_out": 150_000,
+        "period_start": "2026-01-01",
+        "period_end": "2026-01-31",
+        "opening_balance": 1_000_000,
+        "closing_balance": 1_100_000,
+        "total_in": 250_000,
+        "total_out": 150_000,
     }
     assert [(r[2], r[3], r[4]) for r in rows] == [
-        (100_000, 0, 900_000), (0, 250_000, 1_150_000), (50_000, 0, 1_100_000),
+        (100_000, 0, 900_000),
+        (0, 250_000, 1_150_000),
+        (50_000, 0, 1_100_000),
     ]
     assert rows[0][0] == datetime(2026, 1, 1, 10, 15)
     assert rows[0][1] == "Transfer ke SITI AMINAH"
@@ -76,7 +90,10 @@ def test_debit_credit_columns_and_opening_row():
 
 def test_markers_without_opening_and_unreadable_row():
     rows, _, unreadable = parse_generic_statement(MARKERS_NO_OPENING)
-    assert [(r[2], r[3], r[4]) for r in rows] == [(75_000, 0, 925_000), (0, 25_000, 950_000)]
+    assert [(r[2], r[3], r[4]) for r in rows] == [
+        (75_000, 0, 925_000),
+        (0, 25_000, 950_000),
+    ]
     assert unreadable == ["2026-01-04 CATATAN TANPA SALDO"]
 
 
@@ -102,17 +119,25 @@ def test_columnar_summary_balance_first_and_bare_signed_amounts():
     rows, summary, unreadable = parse_generic_statement(COLUMNAR_OUT_OF_ORDER)
     assert unreadable == []
     assert summary == {
-        "period_start": "2026-01-01", "period_end": "2026-01-31",
-        "opening_balance": 1_000_000, "total_in": 239_661,
-        "total_out": 105_000, "closing_balance": 1_134_661,
+        "period_start": "2026-01-01",
+        "period_end": "2026-01-31",
+        "opening_balance": 1_000_000,
+        "total_in": 239_661,
+        "total_out": 105_000,
+        "closing_balance": 1_134_661,
     }
     assert [(r[2], r[3], r[4]) for r in rows] == [
-        (100_000, 0, 900_000), (0, 239_000, 1_139_000), (0, 661, 1_139_661), (5_000, 0, 1_134_661),
+        (100_000, 0, 900_000),
+        (0, 239_000, 1_139_000),
+        (0, 661, 1_139_661),
+        (5_000, 0, 1_134_661),
     ]
 
 
 def test_node_reads_text_statement_of_other_bank(px, tmp_path):
-    pdf = write_text_pdf(tmp_path / "Mutasi Rekening Jago-Januari 2026.pdf", SIGNED_WITH_SUMMARY)
+    pdf = write_text_pdf(
+        tmp_path / "Mutasi Rekening Jago-Januari 2026.pdf", SIGNED_WITH_SUMMARY
+    )
     document = normalize({"source": "upload", "path": str(pdf)})
     assert document["account"] == "Bank Jago"
     state = {"period": "2026-01", "documents": [document]}
@@ -121,7 +146,12 @@ def test_node_reads_text_statement_of_other_bank(px, tmp_path):
     assert [l["account"] for l in out["bank_lines"]] == ["Bank Jago"] * 3
     assert out["statement_summaries"][0]["closing_balance"] == 1_100_000
 
-    full = {"period": "2026-01", **out, "book_entries": [], "evidences": [{"account": "Bank Jago"}]}
+    full = {
+        "period": "2026-01",
+        **out,
+        "book_entries": [],
+        "evidences": [{"account": "Bank Jago"}],
+    }
     assert check_bank_balances(full) == []
     assert check_statement_coverage(full) == []
 
@@ -136,7 +166,10 @@ class LinesOcr:
 
 def test_node_reads_scanned_statement_of_other_bank(px, tmp_path):
     pdf = write_scanned_pdf(tmp_path / "Mutasi Jago Januari 2026.pdf")
-    state = {"period": "2026-01", "documents": [normalize({"source": "upload", "path": str(pdf)})]}
+    state = {
+        "period": "2026-01",
+        "documents": [normalize({"source": "upload", "path": str(pdf)})],
+    }
     out = parse_mutation(state, runtime_for(px, ocr=LinesOcr(SIGNED_WITH_SUMMARY)))
     assert out["issues"] == []
     assert len(out["bank_lines"]) == 3
@@ -144,8 +177,13 @@ def test_node_reads_scanned_statement_of_other_bank(px, tmp_path):
 
 
 def test_node_reports_missing_summary(px, tmp_path):
-    pdf = write_text_pdf(tmp_path / "Mutasi Rekening Jago-Januari 2026.pdf", DEBIT_CREDIT_COLUMNS)
-    state = {"period": "2026-01", "documents": [normalize({"source": "upload", "path": str(pdf)})]}
+    pdf = write_text_pdf(
+        tmp_path / "Mutasi Rekening Jago-Januari 2026.pdf", DEBIT_CREDIT_COLUMNS
+    )
+    state = {
+        "period": "2026-01",
+        "documents": [normalize({"source": "upload", "path": str(pdf)})],
+    }
     out = parse_mutation(state, runtime_for(px))
     assert [i["code"] for i in out["issues"]] == ["summary_missing"]
     assert len(out["bank_lines"]) == 2

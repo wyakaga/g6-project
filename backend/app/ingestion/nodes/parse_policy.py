@@ -15,8 +15,11 @@ from ..state import IngestState, PolicyChunk, PolicyDocument
 def ocr_markdown(path: str, title: str, ocr) -> PolicyMarkdown:
     pages = [ocr.read(image) for image in render_pdf_pages(path)]
     lines = [line for page in pages for line in group_lines(page)]
-    return PolicyMarkdown(title=lines[0] if lines else title, text_lines=len(lines),
-                          markdown=f"# {lines[0] if lines else title}\n\n" + "\n".join(lines[1:]) + "\n")
+    return PolicyMarkdown(
+        title=lines[0] if lines else title,
+        text_lines=len(lines),
+        markdown=f"# {lines[0] if lines else title}\n\n" + "\n".join(lines[1:]) + "\n",
+    )
 
 
 def parse_policy(state: IngestState, runtime: Runtime[IngestContext]) -> dict:
@@ -37,34 +40,67 @@ def parse_policy(state: IngestState, runtime: Runtime[IngestContext]) -> dict:
                     converted = docx_to_markdown(d["path"], stem, llm, px)
                 else:
                     converted = pdf_to_markdown(d["path"], stem, llm, px)
-                    if converted.text_lines == 0 and converted.images_described == 0 and ocr is not None:
+                    if (
+                        converted.text_lines == 0
+                        and converted.images_described == 0
+                        and ocr is not None
+                    ):
                         converted = ocr_markdown(d["path"], stem, ocr)
             except Exception as error:
-                issues.append(Issue(doc_id=d["id"], code="policy_unreadable",
-                                    message=f"{name}: {type(error).__name__}: {error}"))
+                issues.append(
+                    Issue(
+                        doc_id=d["id"],
+                        code="policy_unreadable",
+                        message=f"{name}: {type(error).__name__}: {error}",
+                    )
+                )
                 continue
 
             has_content = converted.text_lines > 0 or converted.images_described > 0
             pieces = markdown_chunks(converted.markdown) if has_content else []
             if not pieces:
-                issues.append(Issue(
-                    doc_id=d["id"], code="policy_empty",
-                    message=f"{name}: no text found" + ("" if ocr else " (scanned? OCR is off)"),
-                ))
+                issues.append(
+                    Issue(
+                        doc_id=d["id"],
+                        code="policy_empty",
+                        message=f"{name}: no text found"
+                        + ("" if ocr else " (scanned? OCR is off)"),
+                    )
+                )
                 continue
             undescribed = converted.images_found - converted.images_described
             if undescribed > 0:
-                reason = "LLM is off" if llm is None else "; ".join(converted.errors) or "description failed"
-                issues.append(Issue(doc_id=d["id"], code="images_not_described",
-                                    message=f"{name}: {undescribed} image(s) not described ({reason})"))
+                reason = (
+                    "LLM is off"
+                    if llm is None
+                    else "; ".join(converted.errors) or "description failed"
+                )
+                issues.append(
+                    Issue(
+                        doc_id=d["id"],
+                        code="images_not_described",
+                        message=f"{name}: {undescribed} image(s) not described ({reason})",
+                    )
+                )
 
-            documents.append(PolicyDocument(
-                doc_id=d["id"], title=converted.title, markdown=converted.markdown,
-                images_found=converted.images_found, images_described=converted.images_described,
-            ))
+            documents.append(
+                PolicyDocument(
+                    doc_id=d["id"],
+                    title=converted.title,
+                    markdown=converted.markdown,
+                    images_found=converted.images_found,
+                    images_described=converted.images_described,
+                )
+            )
             chunks += [
-                PolicyChunk(id=f"{d['id']}:{order}", doc_id=d["id"], title=converted.title,
-                            section=section, order=order, text=text)
+                PolicyChunk(
+                    id=f"{d['id']}:{order}",
+                    doc_id=d["id"],
+                    title=converted.title,
+                    section=section,
+                    order=order,
+                    text=text,
+                )
                 for order, (section, text) in enumerate(pieces, start=1)
             ]
 

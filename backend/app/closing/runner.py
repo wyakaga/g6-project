@@ -33,11 +33,19 @@ def pending_review(result: dict) -> list[dict]:
     return [item for i in interrupts for item in (i.value or {}).get("items", [])]
 
 
-def invoke_graph(graph, payload, config: dict, context: ClosingContext, on_node: NodeCallback | None = None) -> dict:
+def invoke_graph(
+    graph,
+    payload,
+    config: dict,
+    context: ClosingContext,
+    on_node: NodeCallback | None = None,
+) -> dict:
     if on_node is None:
         return graph.invoke(payload, config=config, context=context)
     interrupts: list = []
-    for chunk in graph.stream(payload, config=config, context=context, stream_mode="updates"):
+    for chunk in graph.stream(
+        payload, config=config, context=context, stream_mode="updates"
+    ):
         for node, update in chunk.items():
             if node == "__interrupt__":
                 interrupts.append(update)
@@ -64,11 +72,22 @@ def run_closing(
 ) -> ClosingState:
     run_id = run_id or new_closing_id(period)
     graph = build_graph(checkpointer=checkpointer or InMemorySaver())
-    context = ClosingContext(px=px, store=store, llm=llm, packet_dir=packet_dir,
-                             auto_accept_review=auto_accept_review, judge=judge)
+    context = ClosingContext(
+        px=px,
+        store=store,
+        llm=llm,
+        packet_dir=packet_dir,
+        auto_accept_review=auto_accept_review,
+        judge=judge,
+    )
     with px.run(run_id, flow="closing", period=period):
-        out = invoke_graph(graph, {"run_id": run_id, "period": period},
-                           {"configurable": {"thread_id": run_id}}, context, on_node)
+        out = invoke_graph(
+            graph,
+            {"run_id": run_id, "period": period},
+            {"configurable": {"thread_id": run_id}},
+            context,
+            on_node,
+        )
     items = pending_review(out)
     if items:
         save_review_items(store, run_id, period, items)
@@ -96,7 +115,9 @@ def answer_review(
     if not snapshot.values:
         raise ValueError(f"no checkpoint found for closing {run_id}")
     period = snapshot.values["period"]
-    context = ClosingContext(px=px, store=store, llm=llm, packet_dir=packet_dir, judge=judge)
+    context = ClosingContext(
+        px=px, store=store, llm=llm, packet_dir=packet_dir, judge=judge
+    )
     with px.run(run_id, flow="closing", period=period, resumed=True):
         out = invoke_graph(graph, Command(resume=answers), config, context, on_node)
     items = pending_review(out)

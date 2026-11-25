@@ -10,27 +10,33 @@ from app.ingestion.nodes.parse_cash_report import cell_date, read_cash_report, t
 from .conftest import write_cash_report
 
 
-@pytest.mark.parametrize(("value", "expected"), [
-    (datetime(2026, 1, 7), "2026-01-07"),
-    ("1 Juni 2026", "2026-06-01"),
-    ("1-Maret -26", "2026-03-01"),
-    ("9 -Maret -26", "2026-03-09"),
-    ("3-Mart-26", "2026-03-03"),
-    ("11-Mei-26", "2026-05-11"),
-    ("SUB TOTAL", None),
-    ("31-Feb-26", None),
-    (None, None),
-])
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (datetime(2026, 1, 7), "2026-01-07"),
+        ("1 Juni 2026", "2026-06-01"),
+        ("1-Maret -26", "2026-03-01"),
+        ("9 -Maret -26", "2026-03-09"),
+        ("3-Mart-26", "2026-03-03"),
+        ("11-Mei-26", "2026-05-11"),
+        ("SUB TOTAL", None),
+        ("31-Feb-26", None),
+        (None, None),
+    ],
+)
 def test_cell_date(value, expected):
     assert cell_date(value) == expected
 
 
-@pytest.mark.parametrize(("value", "expected"), [
-    (2180712.0, 2_180_712),
-    ("Rp 1.234.567", 1_234_567),
-    ("", None),
-    ("abc", None),
-])
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (2180712.0, 2_180_712),
+        ("Rp 1.234.567", 1_234_567),
+        ("", None),
+        ("abc", None),
+    ],
+)
 def test_to_int(value, expected):
     assert to_int(value) == expected
 
@@ -48,7 +54,9 @@ def test_reads_copy_sheet_for_period(cash_doc):
     assert summary["opening_balance"] == 5_000_000
     assert [e["date"] for e in entries] == ["2026-01-07", "2026-01-07", "2026-01-20"]
     assert [(e["direction"], e["amount"]) for e in entries] == [
-        ("out", 500_000), ("out", 1_250_000), ("in", 10_000),
+        ("out", 500_000),
+        ("out", 1_250_000),
+        ("in", 10_000),
     ]
     assert entries[-1]["balance"] == 3_260_000
     assert len({e["id"] for e in entries}) == 3

@@ -8,12 +8,38 @@ from .conftest import FakeOcrEngine
 
 def minimal_state(run_id: str) -> dict:
     return {
-        "run_id": run_id, "period": "2026-01", "inputs": [],
-        "documents": [{"id": "doc_a", "hash": "a" * 64, "mime": "application/pdf", "doc_type": "mutasi",
-                       "account": "BRI", "source": "upload", "received_at": "t", "path": "x.pdf", "text": None}],
-        "bank_lines": [{"id": "doc_a:1", "doc_id": "doc_a", "account": "BRI", "posted_at": "2026-01-01T00:00:00",
-                        "description": "x", "direction": "out", "amount": 10, "balance": 90}],
-        "statement_summaries": [], "book_entries": [], "book_summaries": [], "evidences": [],
+        "run_id": run_id,
+        "period": "2026-01",
+        "inputs": [],
+        "documents": [
+            {
+                "id": "doc_a",
+                "hash": "a" * 64,
+                "mime": "application/pdf",
+                "doc_type": "mutasi",
+                "account": "BRI",
+                "source": "upload",
+                "received_at": "t",
+                "path": "x.pdf",
+                "text": None,
+            }
+        ],
+        "bank_lines": [
+            {
+                "id": "doc_a:1",
+                "doc_id": "doc_a",
+                "account": "BRI",
+                "posted_at": "2026-01-01T00:00:00",
+                "description": "x",
+                "direction": "out",
+                "amount": 10,
+                "balance": 90,
+            }
+        ],
+        "statement_summaries": [],
+        "book_entries": [],
+        "book_summaries": [],
+        "evidences": [],
         "issues": [{"doc_id": None, "code": "c", "message": "m"}],
     }
 

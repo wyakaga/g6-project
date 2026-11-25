@@ -11,12 +11,25 @@ from app.domain import Document, Issue
 from ..context import IngestContext
 from ..state import BookEntry, BookSummary, IngestState
 
-MONTHS = {"januari": 1, "februari": 2, "maret": 3, "april": 4, "mei": 5, "juni": 6,
-          "juli": 7, "agustus": 8, "september": 9, "oktober": 10, "november": 11,
-          "desember": 12}
+MONTHS = {
+    "januari": 1,
+    "februari": 2,
+    "maret": 3,
+    "april": 4,
+    "mei": 5,
+    "juni": 6,
+    "juli": 7,
+    "agustus": 8,
+    "september": 9,
+    "oktober": 10,
+    "november": 11,
+    "desember": 12,
+}
 
 
-TEXT_DATE_RE = re.compile(r"^\s*(\d{1,2})\s*[-\s]\s*([A-Za-z]+)\s*[-\s]\s*(\d{4}|\d{2})\s*$")
+TEXT_DATE_RE = re.compile(
+    r"^\s*(\d{1,2})\s*[-\s]\s*([A-Za-z]+)\s*[-\s]\s*(\d{4}|\d{2})\s*$"
+)
 FOOTER_MARKERS = ("sub total", "sisa saldo", "grand total", "disetujui")
 
 
@@ -30,7 +43,10 @@ def cell_date(value) -> str | None:
     match = TEXT_DATE_RE.match(value)
     if not match:
         return None
-    month = next((number for name, number in MONTHS.items() if name[:3] == match[2].lower()[:3]), None)
+    month = next(
+        (number for name, number in MONTHS.items() if name[:3] == match[2].lower()[:3]),
+        None,
+    )
     if month is None:
         return None
     year = int(match[3])
@@ -90,10 +106,13 @@ def read_cash_report(
     try:
         ws = pick_sheet(wb, period)
         if ws is None:
-            issues.append(Issue(
-                doc_id=d["id"], code="period_missing",
-                message=f"{d['account']} cash report has no sheet for {period}",
-            ))
+            issues.append(
+                Issue(
+                    doc_id=d["id"],
+                    code="period_missing",
+                    message=f"{d['account']} cash report has no sheet for {period}",
+                )
+            )
             return entries, None, issues
 
         header_seen = False
@@ -107,16 +126,21 @@ def read_cash_report(
             if any(is_footer(cell) for cell in row[:3]):
                 break
 
-            _, tx_date, desc, category, note_in, note_out, debit, credit, balance, _ = row
+            _, tx_date, desc, category, note_in, note_out, debit, credit, balance, _ = (
+                row
+            )
 
             parsed_date = cell_date(tx_date)
             if parsed_date is not None:
                 last_date = parsed_date
             elif tx_date not in (None, ""):
-                issues.append(Issue(
-                    doc_id=d["id"], code="unparsed_date",
-                    message=f"{ws.title} row {r}: date {tx_date!r} not understood",
-                ))
+                issues.append(
+                    Issue(
+                        doc_id=d["id"],
+                        code="unparsed_date",
+                        message=f"{ws.title} row {r}: date {tx_date!r} not understood",
+                    )
+                )
 
             description = clean(desc)
             if description is None:
@@ -127,28 +151,36 @@ def read_cash_report(
                     opening_balance = to_int(debit) or to_int(credit)
                 continue
 
-            amount_in, amount_out = to_int(debit), to_int(credit)   # Cash Report: DEBET = IN
+            amount_in, amount_out = (
+                to_int(debit),
+                to_int(credit),
+            )  # Cash Report: DEBET = IN
             if not amount_in and not amount_out:
-                issues.append(Issue(
-                    doc_id=d["id"], code="row_without_amount",
-                    message=f"{ws.title} row {r}: '{description[:40]}' has no amount",
-                ))
+                issues.append(
+                    Issue(
+                        doc_id=d["id"],
+                        code="row_without_amount",
+                        message=f"{ws.title} row {r}: '{description[:40]}' has no amount",
+                    )
+                )
                 continue
 
-            entries.append(BookEntry(
-                id=f"{d['id']}:{period}:{r}",
-                doc_id=d["id"],
-                account=d["account"],
-                sheet=ws.title,
-                row=r,
-                date=last_date,
-                description=description,
-                category=clean(category),
-                counterparty=clean(note_in if amount_in else note_out),
-                direction="in" if amount_in else "out",
-                amount=amount_in or amount_out,
-                balance=to_int(balance),
-            ))
+            entries.append(
+                BookEntry(
+                    id=f"{d['id']}:{period}:{r}",
+                    doc_id=d["id"],
+                    account=d["account"],
+                    sheet=ws.title,
+                    row=r,
+                    date=last_date,
+                    description=description,
+                    category=clean(category),
+                    counterparty=clean(note_in if amount_in else note_out),
+                    direction="in" if amount_in else "out",
+                    amount=amount_in or amount_out,
+                    balance=to_int(balance),
+                )
+            )
         summary = BookSummary(
             doc_id=d["id"],
             account=d["account"],

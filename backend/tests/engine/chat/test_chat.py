@@ -17,14 +17,17 @@ from tests.engine.ingestion.conftest import FakeLlm, dataset, px  # noqa: F401
 TODAY = date(2026, 1, 20)
 
 
-@pytest.mark.parametrize(("text", "expected"), [
-    ("beli mocaf 25kg 325rb hari ini", [325_000]),
-    ("bayar ongkir Rp 25.000", [25_000]),
-    ("terima transfer 1,5jt dari reseller", [1_500_000]),
-    ("beli kardus 20 buah 85rb tanggal 15/01/2026", [85_000]),
-    ("bayar gaji 1.128.750 jam 10:30", [1_128_750]),
-    ("beli tepung 3 kg", []),
-])
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("beli mocaf 25kg 325rb hari ini", [325_000]),
+        ("bayar ongkir Rp 25.000", [25_000]),
+        ("terima transfer 1,5jt dari reseller", [1_500_000]),
+        ("beli kardus 20 buah 85rb tanggal 15/01/2026", [85_000]),
+        ("bayar gaji 1.128.750 jam 10:30", [1_128_750]),
+        ("beli tepung 3 kg", []),
+    ],
+)
 def test_parse_amounts(text, expected):
     assert parse_amounts(text) == expected
 
@@ -42,31 +45,61 @@ def test_parse_date_and_period():
 def test_keyword_intent_without_llm():
     assert keyword_intent("beli mocaf 325rb hari ini")[0] == "catat"
     assert keyword_intent("berapa laba bersih?")[:2] == ("hitung", "laba_rugi")
-    assert keyword_intent("5 pengeluaran terbesar")[:2] == ("hitung", "pengeluaran_terbesar")
+    assert keyword_intent("5 pengeluaran terbesar")[:2] == (
+        "hitung",
+        "pengeluaran_terbesar",
+    )
     assert keyword_intent("bunga masuk kategori apa?")[0] == "cari"
 
 
 @pytest.fixture
 def closed(px, ingested, scripted_llm, tmp_path):
     checkpointer = InMemorySaver()
-    paused = run_closing("2026-01", px=px, store=ingested, llm=scripted_llm, checkpointer=checkpointer,
-                         run_id="close-1", packet_dir=str(tmp_path))
-    answer_review("close-1", {i["id"]: "Biaya-Operasional" for i in pending_review(paused)}, px=px,
-                  store=ingested, checkpointer=checkpointer, llm=scripted_llm, packet_dir=str(tmp_path))
+    paused = run_closing(
+        "2026-01",
+        px=px,
+        store=ingested,
+        llm=scripted_llm,
+        checkpointer=checkpointer,
+        run_id="close-1",
+        packet_dir=str(tmp_path),
+    )
+    answer_review(
+        "close-1",
+        {i["id"]: "Biaya-Operasional" for i in pending_review(paused)},
+        px=px,
+        store=ingested,
+        checkpointer=checkpointer,
+        llm=scripted_llm,
+        packet_dir=str(tmp_path),
+    )
     return ingested
 
 
 def test_hitung_uses_closing_numbers(px, closed, scripted_llm):
-    out = ask("berapa laba bersih januari 2026?", px=px, store=closed, llm=scripted_llm, today=TODAY)
+    out = ask(
+        "berapa laba bersih januari 2026?",
+        px=px,
+        store=closed,
+        llm=scripted_llm,
+        today=TODAY,
+    )
     net = out["facts"]["net_profit"]
     assert out["intent"] == "hitung" and out["query_id"] == "laba_rugi"
     assert out["answer"] == f"Laba bersih Rp{net:,}.".replace(",", ".")
 
 
 def test_hitung_number_gate_falls_back_to_template(px, closed):
-    liar = FakeLlm(reply=lambda m: '{"intent": "hitung", "query_id": "laba_rugi", "params": {}}'
-                   if "Pilah niat" in str(m[0]["content"]) else "Laba bersih Rp999.999.999.")
-    out = ask("berapa laba bersih januari 2026?", px=px, store=closed, llm=liar, today=TODAY)
+    liar = FakeLlm(
+        reply=lambda m: (
+            '{"intent": "hitung", "query_id": "laba_rugi", "params": {}}'
+            if "Pilah niat" in str(m[0]["content"])
+            else "Laba bersih Rp999.999.999."
+        )
+    )
+    out = ask(
+        "berapa laba bersih januari 2026?", px=px, store=closed, llm=liar, today=TODAY
+    )
     assert "999.999.999" not in out["answer"]
     assert "number_gate_fallback" in {i["code"] for i in out["issues"]}
 
@@ -74,36 +107,82 @@ def test_hitung_number_gate_falls_back_to_template(px, closed):
 def test_hitung_total_per_category_without_llm(px, closed):
     from app.chatbot.queries import run_query
 
-    facts = run_query(closed, "total_per_kategori", {"kategori": "bahan baku"}, "2026-01")
+    facts = run_query(
+        closed, "total_per_kategori", {"kategori": "bahan baku"}, "2026-01"
+    )
     assert facts["kategori"] == "Bahan Baku" and facts["total_keluar"] > 0
-    assert "error" in run_query(closed, "total_per_kategori", {"kategori": "zzz"}, "2026-01")
+    assert "error" in run_query(
+        closed, "total_per_kategori", {"kategori": "zzz"}, "2026-01"
+    )
     assert "error" in run_query(closed, "laba_rugi", {}, "2031-01")
 
 
 def test_cari_returns_cited_answer(px, closed, scripted_llm):
-    out = ask("biaya admin bank masuk kategori apa?", px=px, store=closed, llm=scripted_llm,
-              embedder=HashingEmbedder(), today=TODAY)
+    out = ask(
+        "biaya admin bank masuk kategori apa?",
+        px=px,
+        store=closed,
+        llm=scripted_llm,
+        embedder=HashingEmbedder(),
+        today=TODAY,
+    )
     assert out["intent"] == "cari"
     assert out["citations"] and "Sumber:" in out["answer"]
 
 
 def test_catat_stores_entry_and_flags_duplicate(px, closed, scripted_llm):
-    first = ask("beli kardus 85rb tanggal 15/01/2026", px=px, store=closed, llm=scripted_llm, today=TODAY)
+    first = ask(
+        "beli kardus 85rb tanggal 15/01/2026",
+        px=px,
+        store=closed,
+        llm=scripted_llm,
+        today=TODAY,
+    )
     assert first["intent"] == "catat"
-    assert (first["entry"]["amount"], first["entry"]["date"], first["entry"]["category"]) == (
-        85_000, "2026-01-15", "Biaya-Operasional")
+    assert (
+        first["entry"]["amount"],
+        first["entry"]["date"],
+        first["entry"]["category"],
+    ) == (85_000, "2026-01-15", "Biaya-Operasional")
     assert first["entry"]["status"] == "pending"
-    second = ask("bayar kardus 85rb tanggal 16/01/2026", px=px, store=closed, llm=scripted_llm, today=TODAY)
-    assert second["entry"]["status"] == "possible_duplicate" and "duplikat" in second["answer"]
+    second = ask(
+        "bayar kardus 85rb tanggal 16/01/2026",
+        px=px,
+        store=closed,
+        llm=scripted_llm,
+        today=TODAY,
+    )
+    assert (
+        second["entry"]["status"] == "possible_duplicate"
+        and "duplikat" in second["answer"]
+    )
     assert len(rows(closed, "SELECT * FROM chat_entries")) == 2
 
 
 def test_catat_entry_flows_into_next_closing(px, closed, scripted_llm, tmp_path):
-    ask("beli kardus 85rb tanggal 15/01/2026", px=px, store=closed, llm=scripted_llm, today=TODAY)
-    out = run_closing("2026-01", px=px, store=closed, llm=scripted_llm, checkpointer=InMemorySaver(),
-                      run_id="close-2", packet_dir=str(tmp_path), auto_accept_review=True)
+    ask(
+        "beli kardus 85rb tanggal 15/01/2026",
+        px=px,
+        store=closed,
+        llm=scripted_llm,
+        today=TODAY,
+    )
+    out = run_closing(
+        "2026-01",
+        px=px,
+        store=closed,
+        llm=scripted_llm,
+        checkpointer=InMemorySaver(),
+        run_id="close-2",
+        packet_dir=str(tmp_path),
+        auto_accept_review=True,
+    )
     chat = [t for t in out["transactions"] if t["description"].startswith("[chat]")]
-    assert len(chat) == 1 and chat[0]["account"] == "Kas Operasional" and chat[0]["amount"] == 85_000
+    assert (
+        len(chat) == 1
+        and chat[0]["account"] == "Kas Operasional"
+        and chat[0]["amount"] == 85_000
+    )
 
 
 def test_catat_needs_exactly_one_amount(px, closed):
