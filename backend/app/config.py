@@ -53,6 +53,95 @@ class Settings(BaseSettings):
         default="http://localhost:11434",
         description="Base URL for local Ollama embedding service",
     )
+    embed_model: str = Field(
+        default="bge-m3",
+        description="Embedding model served by the local Ollama instance",
+    )
+    embed_dim: int = Field(
+        default=1024,
+        description="Embedding vector dimension expected from the embedding model",
+    )
+    deepseek_base_url: str = Field(
+        default="https://api.deepseek.com/v1",
+        description="OpenAI-compatible base URL for the language and vision model",
+    )
+    deepseek_model: str = Field(
+        default="deepseek-v4.1-flash",
+        description="Language and vision model identifier",
+    )
+    jev_model: str = Field(
+        default="jev-1.14.0",
+        description="Jev model identifier for typed judgments",
+    )
+    jev_url: str = Field(
+        default="https://api.typesafe.ai/v1/systemone",
+        description="Jev system-one endpoint",
+    )
+    clef_model: str = Field(default="", description="Optional Clef fallback model")
+    clef_api_key: str = Field(default="", description="Optional Clef API key")
+    clef_url: str = Field(default="", description="Optional Clef endpoint")
+    phoenix_endpoint: str = Field(
+        default="http://127.0.0.1:6006/v1/traces",
+        description="OTLP HTTP endpoint for Phoenix tracing; empty disables export",
+    )
+    phoenix_project: str = Field(
+        default="close-the-books",
+        description="Phoenix project name sent as x-project-name",
+    )
+    phoenix_batch: bool = Field(
+        default=True,
+        description="Use a batch span processor for the OTLP exporter",
+    )
+    phoenix_user: str = Field(default="", description="Phoenix basic-auth user")
+    phoenix_password: str = Field(default="", description="Phoenix basic-auth password")
+    checkpoints_path: str = Field(
+        default="data/checkpoints.db",
+        description="LangGraph checkpoint database path",
+    )
+    packets_dir: str = Field(
+        default="data/packets",
+        description="Directory for closing audit packets",
+    )
+    spans_path: str = Field(
+        default="data/spans.db",
+        description="SQLite mirror of OpenTelemetry spans for the trace page",
+    )
+    uploads_dir: str = Field(
+        default="data/uploads",
+        description="Directory for uploaded source documents",
+    )
+    ui_password: str = Field(
+        default="admin",
+        description="Reviewer password while the user table is being migrated",
+    )
+    manager_password: str = Field(
+        default="",
+        description="Optional data-manager password",
+    )
+    auth_disabled: bool = Field(
+        default=False,
+        description="Development-only auth bypass; refused in production",
+    )
+    session_hours: int = Field(
+        default=168,
+        description="Session cookie lifetime in hours",
+    )
+    llm_price_in: float | None = Field(
+        default=None,
+        description="Input token price in USD per million tokens",
+    )
+    llm_price_out: float | None = Field(
+        default=None,
+        description="Output token price in USD per million tokens",
+    )
+    chat_daily_tokens: int = Field(
+        default=100_000,
+        description="Daily chat token quota; zero disables the limit",
+    )
+    chat_weekly_tokens: int = Field(
+        default=600_000,
+        description="Weekly chat token quota; zero disables the limit",
+    )
     environment: str = Field(
         default="development",
         description="Runtime environment (development, staging, production)",
@@ -69,6 +158,20 @@ class Settings(BaseSettings):
         default=8000,
         description="Server bind port",
     )
+
+    @property
+    def sync_database_url(self) -> str:
+        """Return a synchronous PostgreSQL DSN for the graph engine.
+
+        Returns:
+            PostgreSQL URL using the psycopg driver.
+        """
+        url = self.database_url
+        for suffix in ("+asyncpg", "+psycopg", "+psycopg2"):
+            url = url.replace(suffix, "")
+        if url.startswith("postgresql://"):
+            return url
+        return url
 
 
 settings = Settings()

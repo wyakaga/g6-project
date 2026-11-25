@@ -1,7 +1,5 @@
 import { redirect } from "next/navigation";
 
-export default function RootPage() {
-  redirect("/dasbor");
+export default function HomeRedirect() {
+  redirect("/dashboard");
 }
-
-

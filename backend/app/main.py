@@ -20,7 +20,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     Yields:
         None when startup completes.
     """
-    yield
+    from app.api.v1.ctb.jobs import AppContext
+    from app.engine_settings import settings as engine_settings
+
+    app.state.ctx = AppContext(engine_settings())
+    try:
+        yield
+    finally:
+        app.state.ctx.close()
 
 
 def create_app() -> FastAPI:
