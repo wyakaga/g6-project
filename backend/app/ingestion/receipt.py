@@ -5,9 +5,23 @@ import re
 from .state import Evidence
 
 MONTHS = {
-    "jan": 1, "feb": 2, "mar": 3, "apr": 4, "mei": 5, "may": 5, "jun": 6, "jul": 7,
-    "agu": 8, "agt": 8, "aug": 8, "sep": 9, "okt": 10, "oct": 10, "nov": 11,
-    "des": 12, "dec": 12,
+    "jan": 1,
+    "feb": 2,
+    "mar": 3,
+    "apr": 4,
+    "mei": 5,
+    "may": 5,
+    "jun": 6,
+    "jul": 7,
+    "agu": 8,
+    "agt": 8,
+    "aug": 8,
+    "sep": 9,
+    "okt": 10,
+    "oct": 10,
+    "nov": 11,
+    "des": 12,
+    "dec": 12,
 }
 NUMERIC_DATE_RE = re.compile(r"(\d{1,2})[-/](\d{1,2})[-/](\d{4})")
 NAMED_DATE_RE = re.compile(r"(\d{1,2})[\s-]*([A-Za-z]{3,})[\s,-]+(\d{4})")
@@ -19,13 +33,27 @@ PAYSLIP_PERIOD_RE = re.compile(r"bulan\s+([a-z]+)\s+(\d{4})", re.IGNORECASE)
 WATERMARK_RE = re.compile(r"\b(jago|syariah)\b", re.IGNORECASE)
 
 BNI_LABELS = (
-    "rekening tujuan", "nama penerima", "tanggal transaksi", "tanggal",
-    "waktu transaksi", "waktu", "email penerima", "bank tujuan",
-    "nama pengirim", "nominal", "fee", "total", "keterangan",
+    "rekening tujuan",
+    "nama penerima",
+    "tanggal transaksi",
+    "tanggal",
+    "waktu transaksi",
+    "waktu",
+    "email penerima",
+    "bank tujuan",
+    "nama pengirim",
+    "nominal",
+    "fee",
+    "total",
+    "keterangan",
 )
 FLIP_LABELS = (
-    "penerima", "bank penerima", "nomor rekening", "catatan transfer",
-    "pengirim", "transfer melalui",
+    "penerima",
+    "bank penerima",
+    "nomor rekening",
+    "catatan transfer",
+    "pengirim",
+    "transfer melalui",
 )
 
 
@@ -54,14 +82,16 @@ def find_datetime(text: str) -> str | None:
     for match in NAMED_DATE_RE.finditer(text):
         month = month_number(match[2])
         if month:
-            candidates.append((match.start(), match.end(), int(match[3]), month, int(match[1])))
+            candidates.append(
+                (match.start(), match.end(), int(match[3]), month, int(match[1]))
+            )
     candidates = [c for c in candidates if 1 <= c[3] <= 12 and 1 <= c[4] <= 31]
     if not candidates:
         return None
 
     _, end, year, month, day = min(candidates)
     value = f"{year}-{month:02d}-{day:02d}"
-    time = TIME_RE.search(text[end:end + 40])
+    time = TIME_RE.search(text[end : end + 40])
     if time:
         hour, minute, second = int(time[1]), int(time[2]), int(time[3] or 0)
         if time[4] and time[4].lower() == "pm" and hour < 12:
@@ -73,15 +103,24 @@ def find_datetime(text: str) -> str | None:
 
 def label_of(line: str, labels: tuple[str, ...]) -> str | None:
     lowered = line.lower()
-    return next((label for label in sorted(labels, key=len, reverse=True) if lowered.startswith(label)), None)
+    return next(
+        (
+            label
+            for label in sorted(labels, key=len, reverse=True)
+            if lowered.startswith(label)
+        ),
+        None,
+    )
 
 
-def field(lines: list[str], label: str, labels: tuple[str, ...], max_extra_lines: int = 2) -> str | None:
+def field(
+    lines: list[str], label: str, labels: tuple[str, ...], max_extra_lines: int = 2
+) -> str | None:
     for i, line in enumerate(lines):
         if label_of(line, labels) != label:
             continue
-        parts = [line[len(label):].strip(" :")]
-        for following in lines[i + 1:i + 1 + max_extra_lines]:
+        parts = [line[len(label) :].strip(" :")]
+        for following in lines[i + 1 : i + 1 + max_extra_lines]:
             if label_of(following, labels):
                 break
             parts.append(following.strip())
@@ -95,16 +134,18 @@ def amount_after(lines: list[str], prefixes: tuple[str, ...]) -> int | None:
         for line in lines:
             stripped = line.lstrip("*#:- ")
             if stripped.lower().startswith(prefix):
-                rest = stripped[len(prefix):]
+                rest = stripped[len(prefix) :]
                 currency = CURRENCY_AMOUNT_RE.search(rest)
                 value = parse_idr(currency[0] if currency else rest)
-                if value is not None:
+                if value:
                     return value
     return None
 
 
 def first_amount_line(lines: list[str]) -> int | None:
-    return next((parse_idr(line) for line in lines if AMOUNT_LINE_RE.fullmatch(line)), None)
+    return next(
+        (parse_idr(line) for line in lines if AMOUNT_LINE_RE.fullmatch(line)), None
+    )
 
 
 def line_after(lines: list[str], marker: str) -> str | None:
@@ -137,16 +178,22 @@ def detect_channel(lines: list[str]) -> str | None:
 
 
 def evidence(doc_id: str, kind: str, lines: list[str], **fields) -> Evidence:
-    base = dict(date=None, amount=None, fee=None, total=None, payer=None, payee=None, note=None)
+    base = dict(
+        date=None, amount=None, fee=None, total=None, payer=None, payee=None, note=None
+    )
     base.update(fields)
     channel = base.pop("channel", None) or detect_channel(lines)
     account = channel if channel in COMPANY_ACCOUNTS else None
-    return Evidence(id=doc_id, doc_id=doc_id, kind=kind, channel=channel, account=account, **base)
+    return Evidence(
+        id=doc_id, doc_id=doc_id, kind=kind, channel=channel, account=account, **base
+    )
 
 
 def parse_bni_transfer(doc_id: str, lines: list[str]) -> Evidence:
     return evidence(
-        doc_id, "bukti_transfer", lines,
+        doc_id,
+        "bukti_transfer",
+        lines,
         channel="BNI",
         date=find_datetime("\n".join(lines)),
         amount=parse_idr(field(lines, "nominal", BNI_LABELS, 0)),
@@ -161,7 +208,9 @@ def parse_bni_transfer(doc_id: str, lines: list[str]) -> Evidence:
 def parse_flip(doc_id: str, lines: list[str]) -> Evidence:
     amount = first_amount_line(lines)
     return evidence(
-        doc_id, "bukti_transfer", lines,
+        doc_id,
+        "bukti_transfer",
+        lines,
         channel="Flip",
         date=find_datetime("\n".join(lines)),
         amount=amount,
@@ -177,7 +226,7 @@ def parse_jago(doc_id: str, lines: list[str]) -> Evidence:
     note_lines: list[str] = []
     for i, line in enumerate(lines):
         if line.lower() == "catatan":
-            for following in lines[i + 1:]:
+            for following in lines[i + 1 :]:
                 if following.lower().startswith(("resi ini", "ada pertanyaan")):
                     break
                 note_lines.append(following)
@@ -186,7 +235,9 @@ def parse_jago(doc_id: str, lines: list[str]) -> Evidence:
     payee = WATERMARK_RE.sub("", lines[1]).strip() if len(lines) > 1 else None
     payer = line_after(lines, "sumber akun")
     return evidence(
-        doc_id, "bukti_transfer", lines,
+        doc_id,
+        "bukti_transfer",
+        lines,
         channel="Bank Jago",
         date=find_datetime(line_after(lines, "tanggal & waktu") or "\n".join(lines)),
         amount=amount,
@@ -207,17 +258,22 @@ def parse_payslip(doc_id: str, lines: list[str]) -> Evidence:
     total = parse_idr(amount_lines[-1]) if amount_lines else None
     title = next((line for line in lines if "slip gaji" in line.lower()), None)
     return evidence(
-        doc_id, "slip_gaji", lines,
+        doc_id,
+        "slip_gaji",
+        lines,
         date=date,
         amount=total,
         total=total,
-        note=" | ".join(part for part in (title, period[0] if period else None) if part) or None,
+        note=" | ".join(part for part in (title, period[0] if period else None) if part)
+        or None,
     )
 
 
 def parse_generic(doc_id: str, lines: list[str]) -> Evidence:
     text = "\n".join(lines)
-    total = amount_after(lines, ("total bayar", "total pembayaran", "total", "biaya kirim"))
+    total = amount_after(
+        lines, ("total bayar", "total pembayaran", "total", "biaya kirim")
+    )
     amount = amount_after(lines, ("total tagihan", "nominal", "jumlah"))
     fee = amount_after(lines, ("biaya admin", "admin bank", "fee"))
     if total is None and amount is None:
@@ -231,10 +287,16 @@ def parse_generic(doc_id: str, lines: list[str]) -> Evidence:
     lowered = text.lower()
     kind = "lainnya"
     if total is not None:
-        kind = "bukti_transfer" if ("transfer" in lowered or "trf" in lowered) else "nota"
-    note = field(lines, "catatan", ("catatan",), 2) or field(lines, "keterangan", ("keterangan",), 2)
+        kind = (
+            "bukti_transfer" if ("transfer" in lowered or "trf" in lowered) else "nota"
+        )
+    note = field(lines, "catatan", ("catatan",), 2) or field(
+        lines, "keterangan", ("keterangan",), 2
+    )
     return evidence(
-        doc_id, kind, lines,
+        doc_id,
+        kind,
+        lines,
         date=find_datetime(text),
         amount=amount,
         fee=fee,
