@@ -92,7 +92,9 @@ def search_wiki(
                 "Pilih maksimal 3 slug topik yang paling relevan untuk menjawab pertanyaan di atas. "
                 "Jawab HANYA daftar slug yang dipisahkan koma (contoh: rekonsiliasi-bank, pengeluaran-kas)."
             )
-            resp = llm.complete(prompt, max_tokens=100).strip()
+            messages = [{"role": "user", "content": prompt}]
+            res = llm.complete(messages, max_tokens=100)
+            resp = res.text.strip()
             candidates = [slugify(s.strip()) for s in resp.split(",") if s.strip()]
             valid = [s for s in candidates if s in topic_by_slug]
             if valid:

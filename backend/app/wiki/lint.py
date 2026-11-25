@@ -121,7 +121,9 @@ def lint_wiki(
                 "Jika tidak ada kontradiksi, jawab 'TIDAK ADA KONTRADIKSI'.\n\n"
                 f"{topic_summaries}"
             )
-            response = llm.complete(prompt, max_tokens=300).strip()
+            messages = [{"role": "user", "content": prompt}]
+            res = llm.complete(messages, max_tokens=300)
+            response = res.text.strip()
             if response and "TIDAK ADA KONTRADIKSI" not in response.upper():
                 findings.append(
                     WikiLintFinding(

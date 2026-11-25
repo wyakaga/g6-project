@@ -6,11 +6,17 @@ from app.eval.evaluators import (
     evaluate_faithfulness,
     evaluate_hallucination,
     evaluate_numbers,
+    extract_claims,
     extract_numbers_from_text,
     sanitize_text_for_numbers,
     verify_claims_offline,
+    verify_claims_with_judge,
+    verify_claims_with_llm,
 )
 from app.eval.schemas import EvalScenario
+from app.judgment.jev_client import Answer, Judgment, Question
+from app.llm.client import LlmResult
+import json
 
 
 def test_sanitize_citation_brackets():
@@ -108,3 +114,105 @@ def test_evaluate_answer_relevancy_refusal():
         scenario.question, ans_bad, scenario, {}, llm=None
     )
     assert score_bad.score < 0.6
+
+
+def test_extract_claims_deterministic_preserves_currency_decimals_and_strips_bibliography():
+    answer = (
+        "Halo rekan finance.\n"
+        "Tercatat pengeluaran Rp175.000 pada tanggal 2026-01-18 untuk pembelian bensin operasional.\n"
+        "Total saldo kas saat ini adalah Rp12.500.000.\n\n"
+        "Sumber:\n"
+        "[1] SOP Kas Operasional - Pengeluaran Bensin"
+    )
+    claims = extract_claims(answer, question="Berapa pengeluaran bensin?", llm=None)
+    assert len(claims) == 2
+    # Ensure currency with thousands dot was NOT split into "Rp175" and "000"
+    assert any("Rp175.000" in c for c in claims)
+    assert any("Rp12.500.000" in c for c in claims)
+    # Ensure "Sumber:" bibliography was excluded from claims
+    assert not any("Sumber:" in c for c in claims)
+    assert not any("SOP Kas Operasional" in c for c in claims)
+    # Ensure polite greeting "Halo..." was filtered out
+    assert not any(c.lower().startswith("halo") for c in claims)
+
+
+def test_extract_claims_with_llm():
+    class MockLlm:
+        model = "mock-llm"
+
+        def complete(self, messages: list[dict], **kwargs) -> LlmResult:
+            return LlmResult(
+                text=json.dumps(
+                    {
+                        "claims": [
+                            "Pengeluaran bensin Rp175.000",
+                            "Tanggal 2026-01-18",
+                        ]
+                    }
+                ),
+                model=self.model,
+            )
+
+    claims = extract_claims("Jawaban mentah...", question="Pertanyaan?", llm=MockLlm())
+    assert claims == ["Pengeluaran bensin Rp175.000", "Tanggal 2026-01-18"]
+
+
+def test_verify_claims_with_judge():
+    class MockJudge:
+        model = "mock-judge"
+
+        def judge(self, state: str, questions: list[Question], **kwargs) -> Judgment:
+            q = questions[0]
+            choice = "yes" if q.key == "claim_0" else "no"
+            answers = {
+                q.key: Answer(choice=choice, confidence=0.95),
+            }
+            return Judgment(answers=answers, model=self.model)
+
+    claims = ["Biaya admin bank tercatat Rp25.000", "Ada biaya siluman Rp500.000"]
+    context_str = "[1] SOP Rekonsiliasi: Biaya admin bank Rp25.000"
+    results = verify_claims_with_judge(claims, context_str, MockJudge())
+    assert len(results) == 2
+    assert results[0][0] == claims[0]
+    assert results[0][1] is True
+    assert results[1][0] == claims[1]
+    assert results[1][1] is False
+
+
+def test_verify_claims_with_llm():
+    class MockLlm:
+        model = "mock-llm"
+
+        def complete(self, messages: list[dict], **kwargs) -> LlmResult:
+            body = {
+                "verifications": [
+                    {
+                        "claim": "Klaim A",
+                        "supported": True,
+                        "reason": "Sesuai konteks SOP",
+                    },
+                    {
+                        "claim": "Klaim B",
+                        "supported": False,
+                        "reason": "Tidak ada di dokumen",
+                    },
+                ]
+            }
+            return LlmResult(text=json.dumps(body), model=self.model)
+
+    claims = ["Klaim A", "Klaim B"]
+    results = verify_claims_with_llm(claims, "Konteks", MockLlm())
+    assert len(results) == 2
+    assert results[0][1] is True
+    assert results[1][1] is False
+
+
+def test_evaluate_faithfulness_empty_claims():
+    report = evaluate_faithfulness([])
+    assert report.score == 1.0
+    assert report.details.get("reason") == "no_claims_to_verify"
+
+
+def test_evaluate_hallucination_zero_cases():
+    report = evaluate_hallucination([], [], [])
+    assert report.score == 0.0

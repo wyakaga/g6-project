@@ -23,7 +23,9 @@ _SECTION_HEADING_RE = re.compile(r"^(#{1,4})\s+(.+)$", re.MULTILINE)
 # Common domain concepts for auto-cross-linking
 COMMON_CONCEPTS = [
     ("rekonsiliasi-bank", "Rekonsiliasi Bank"),
+    ("sop-rekonsiliasi-bank", "Rekonsiliasi Bank"),
     ("pengeluaran-kas", "Pengeluaran Kas"),
+    ("sop-pengeluaran-kas", "Pengeluaran Kas"),
     ("kas-operasional", "Kas Operasional"),
     ("persetujuan-transaksi", "Persetujuan Transaksi"),
     ("kategori-biaya", "Kategori Biaya"),
@@ -62,13 +64,15 @@ def _split_markdown_into_topics(
         end = headings[i + 1].start() if i + 1 < len(headings) else len(markdown)
         section_content = markdown[start:end].strip()
 
-        # Generate topic slug based on doc + section or clean section title
+        # Generate topic slug based on doc + section
         clean_section = slugify(title)
-        slug = (
-            f"{slugify(doc_title)}-{clean_section}"
-            if len(clean_section) < 5
-            else clean_section
-        )
+        clean_doc = slugify(doc_title)
+        if clean_section == clean_doc:
+            slug = clean_doc
+        elif clean_section.startswith(f"{clean_doc}-"):
+            slug = clean_section
+        else:
+            slug = f"{clean_doc}-{clean_section}"
         topics.append((slug, f"{doc_title}: {title}", section_content))
 
     return topics

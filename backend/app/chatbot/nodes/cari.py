@@ -189,9 +189,14 @@ def cari(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
 
         if answer is None:
             best = wiki_pages[0]
-            answer = (
-                f"Menurut {best.title} ({best.slug}): {best.body_markdown[:500]} [1]"
-            )
+            body_text = best.body_markdown.split("\n\n---\n**Rujukan Sumber:**")[
+                0
+            ].strip()
+            if len(body_text) > 500:
+                truncated = body_text[:500].rsplit(None, 1)[0] + "..."
+            else:
+                truncated = body_text
+            answer = f"Menurut {best.title} ({best.slug}): {truncated} [1]"
 
         sources = "\n".join(
             f"[{c['n']}] {c['title']} - {c['section'] or '-'}" for c in citations
@@ -346,7 +351,12 @@ def cari(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
             issues.append(Issue(doc_id=None, code="llm_error", message=f"rag: {error}"))
     if answer is None:
         _, best = hits[0]
-        answer = f"Menurut {best['title']} ({best['section'] or '-'}): {best['text'][:500]} [1]"
+        text_body = best["text"].strip()
+        if len(text_body) > 500:
+            truncated = text_body[:500].rsplit(None, 1)[0] + "..."
+        else:
+            truncated = text_body
+        answer = f"Menurut {best['title']} ({best['section'] or '-'}): {truncated} [1]"
     sources = "\n".join(
         f"[{c['n']}] {c['title']} - {c['section'] or '-'}" for c in citations
     )

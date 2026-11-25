@@ -250,3 +250,54 @@ def test_catat_entry_flows_into_next_closing(px, closed, scripted_llm, tmp_path)
 def test_catat_needs_exactly_one_amount(px, closed):
     out = ask("beli tepung", px=px, store=closed, llm=None, today=TODAY)
     assert out["intent"] in ("catat", "cari") and "entry" not in out
+
+
+def test_cari_wiki_first_retrieval_with_clean_excerpt(px, closed):
+    from app.wiki import WikiPage
+
+    topic = WikiPage(
+        slug="prosedur-otorisasi-kas",
+        title="SOP Otorisasi Kas",
+        kind="topic",
+        body_markdown="Tata cara otorisasi kas operasional untuk kebutuhan harian pabrik lokality.\n\n---\n**Rujukan Sumber:** [doc_eval | SOP Kas]",
+        outgoing_links=[],
+        source_doc_ids=["doc_eval"],
+    )
+    idx = WikiPage(
+        slug="index",
+        title="Index",
+        kind="index",
+        body_markdown="[[prosedur-otorisasi-kas]]",
+        outgoing_links=["prosedur-otorisasi-kas"],
+    )
+    closed.save_wiki_state([p.to_dict() for p in [idx, topic]], [])
+
+    out = ask(
+        "Bagaimana prosedur otorisasi kas operasional menurut SOP?",
+        px=px,
+        store=closed,
+        llm=None,
+        embedder=HashingEmbedder(),
+        today=TODAY,
+    )
+    assert out["intent"] == "cari"
+    answer = out["answer"]
+    assert "Menurut SOP Otorisasi Kas" in answer
+    assert "---\n**Rujukan Sumber:**" not in answer
+    assert "[1]" in answer
+    assert "Sumber:" in answer
+
+
+def test_cari_fallback_to_vector_search_when_no_wiki(px, closed):
+    closed.save_wiki_state([], [])
+    out = ask(
+        "bagaimana prosedur rekonsiliasi?",
+        px=px,
+        store=closed,
+        llm=None,
+        embedder=HashingEmbedder(),
+        today=TODAY,
+    )
+    assert out["intent"] == "cari"
+    assert "answer" in out
+    assert len(out.get("retrieved_context", [])) > 0

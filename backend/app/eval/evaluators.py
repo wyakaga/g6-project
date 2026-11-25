@@ -125,9 +125,13 @@ def evaluate_numbers(
     return all_tokens, unsupported
 
 
-def extract_claims(answer: str, question: str, llm: LlmClient | None) -> list[str]:
+def extract_claims(
+    answer: str, question: str = "", llm: LlmClient | None = None
+) -> list[str]:
     """Extract atomic factual claims from the answer."""
-    cleaned_answer = CITATION_RE.sub("", answer).strip()
+    # Strip trailing bibliography / sources section before extracting claims
+    cleaned = re.split(r"\n\s*Sumber:\s*\n", answer, flags=re.IGNORECASE)[0]
+    cleaned_answer = CITATION_RE.sub("", cleaned).strip()
     if not cleaned_answer:
         return []
 
@@ -152,17 +156,19 @@ def extract_claims(answer: str, question: str, llm: LlmClient | None) -> list[st
         except Exception:
             pass
 
-    # Deterministic fallback sentence splitting
-    sentences = [
-        s.strip() for s in re.split(r"[.\n;]+", cleaned_answer) if len(s.strip()) > 5
+    # Deterministic fallback sentence splitting (protects decimal / thousand dots in numbers)
+    raw_sentences = [
+        s.strip()
+        for s in re.split(r"(?:\.(?:\s+|$))|[\n;]+", cleaned_answer)
+        if len(s.strip()) > 5
     ]
     # Filter polite boilerplate
     filtered = [
         s
-        for s in sentences
+        for s in raw_sentences
         if not s.lower().startswith(("halo", "terima kasih", "semoga membantu"))
     ]
-    return filtered or sentences
+    return filtered or raw_sentences
 
 
 def verify_claims_with_judge(

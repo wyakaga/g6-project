@@ -53,6 +53,11 @@ def main() -> int:
         help="Use deterministic HashingEmbedder",
     )
     parser.add_argument(
+        "--no-wiki",
+        action="store_true",
+        help="Run without seeding wiki into eval store (pre-wiki baseline)",
+    )
+    parser.add_argument(
         "--min-faithfulness",
         type=float,
         default=None,
@@ -101,8 +106,10 @@ def main() -> int:
         print(f"Using database: {args.db}")
         store = IngestStore(args.db)
     else:
-        print("Building seeded anonymized evaluation fixture...")
-        store = build_eval_store(embedder=embedder)
+        print(
+            f"Building seeded anonymized evaluation fixture (seed_wiki={not args.no_wiki})..."
+        )
+        store = build_eval_store(embedder=embedder, seed_wiki=not args.no_wiki)
         own_store = True
 
     # 3. Setup models
@@ -122,6 +129,7 @@ def main() -> int:
             judge=judge,
             embedder=embedder,
             mode=mode,
+            seed_wiki=not args.no_wiki,
         )
     finally:
         if own_store:

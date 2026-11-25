@@ -4,6 +4,7 @@ import json
 
 from app.eval.fixtures import build_eval_store
 from app.eval.runner import (
+    compute_means,
     evaluate_suite,
     load_dataset,
     render_markdown_report,
@@ -36,6 +37,41 @@ def test_fixture_invariants():
         assert pnl["outside_pnl"].get("transfer") == 0
     finally:
         store.close()
+
+
+def test_evaluate_suite_no_wiki():
+    dataset = load_dataset()
+    subset = [
+        s
+        for s in dataset
+        if s.id in {"cari_kategori_admin_bank", "refusal_stok_fisik_gudang"}
+    ]
+    store = build_eval_store(embedder=HashingEmbedder(), seed_wiki=False)
+    try:
+        wiki_pages = store.load_wiki_pages()
+        wiki_sources = store.load_wiki_sources()
+        assert len(wiki_pages) == 0
+        assert len(wiki_sources) == 0
+
+        report = evaluate_suite(
+            scenarios=subset,
+            store=store,
+            llm=None,
+            judge=None,
+            embedder=HashingEmbedder(),
+            mode="offline",
+            seed_wiki=False,
+        )
+        assert len(report.scenarios) == 2
+        assert report.overall_means.faithfulness >= 0.0
+    finally:
+        store.close()
+
+
+def test_compute_means_empty():
+    means = compute_means([])
+    assert means.count == 0
+    assert means.faithfulness == 0.0
 
 
 def test_evaluate_suite_offline(tmp_path):

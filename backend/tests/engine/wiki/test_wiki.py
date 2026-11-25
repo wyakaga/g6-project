@@ -358,3 +358,152 @@ def test_wiki_api_routes(tmp_path: Path):
         res_lint = client.get if False else client.post("/api/wiki/lint")
         assert res_lint.status_code == 200
         assert res_lint.json()["ok"] is True
+
+
+def test_split_markdown_into_topics_disambiguates_shared_headings():
+    docs = [
+        {
+            "doc_id": "doc_sop_rekonsiliasi",
+            "title": "SOP Rekonsiliasi Bank",
+            "markdown": "# SOP Rekonsiliasi Bank\n\n## A. Tujuan\nTujuan rekonsiliasi bank.\n\n## D. Prosedur\nProsedur rekonsiliasi.",
+            "file_hash": "hash_1",
+            "page_count": 1,
+        },
+        {
+            "doc_id": "doc_sop_pengeluaran",
+            "title": "SOP Pengeluaran Kas",
+            "markdown": "# SOP Pengeluaran Kas\n\n## A. Tujuan\nTujuan pengeluaran kas.\n\n## D. Prosedur\nProsedur pengeluaran kas.",
+            "file_hash": "hash_2",
+            "page_count": 1,
+        },
+    ]
+
+    result = compile_wiki_incremental(
+        documents=docs,
+        existing_pages=[],
+        existing_sources=[],
+        force=True,
+    )
+
+    slugs = {p.slug for p in result.pages if p.kind == "topic"}
+    # Both "A. Tujuan" sections should have unique doc-prefixed slugs
+    assert "sop-rekonsiliasi-bank-a-tujuan" in slugs
+    assert "sop-pengeluaran-kas-a-tujuan" in slugs
+    assert "sop-rekonsiliasi-bank-d-prosedur" in slugs
+    assert "sop-pengeluaran-kas-d-prosedur" in slugs
+    # None should collide or overwrite
+    assert len([p for p in result.pages if p.kind == "topic"]) == 6
+
+
+def test_auto_cross_linking_concepts():
+    docs = [
+        {
+            "doc_id": "doc_rekonsiliasi",
+            "title": "SOP Rekonsiliasi Bank",
+            "markdown": "# Rekonsiliasi Bank\n\nProsedur rekonsiliasi rekening koran bulanan.",
+            "file_hash": "h_rek",
+            "page_count": 1,
+        },
+        {
+            "doc_id": "doc_pengeluaran",
+            "title": "SOP Pengeluaran Kas",
+            "markdown": "# Pengeluaran Kas\n\nSebelum transfer pastikan Rekonsiliasi Bank telah selesai.",
+            "file_hash": "h_peng",
+            "page_count": 1,
+        },
+    ]
+
+    result = compile_wiki_incremental(
+        documents=docs,
+        existing_pages=[],
+        existing_sources=[],
+        force=True,
+    )
+
+    pengeluaran_page = next(p for p in result.pages if p.slug == "sop-pengeluaran-kas")
+    assert (
+        "[[sop-rekonsiliasi-bank|Rekonsiliasi Bank]]" in pengeluaran_page.body_markdown
+    )
+    assert "sop-rekonsiliasi-bank" in pengeluaran_page.outgoing_links
+
+
+def test_lint_wiki_with_llm_contradiction():
+    from app.llm.client import LlmResult
+
+    class FakeLlmContradiction:
+        model = "fake-deepseek"
+
+        def __init__(self, response_text: str):
+            self.response_text = response_text
+
+        def complete(self, messages: list[dict], **kwargs) -> LlmResult:
+            return LlmResult(text=self.response_text, model=self.model)
+
+    topic1 = WikiPage(
+        slug="topik-a",
+        title="Topik A",
+        kind="topic",
+        body_markdown="Batas kas Rp500.000. [doc-1]",
+        source_doc_ids=["doc-1"],
+    )
+    topic2 = WikiPage(
+        slug="topik-b",
+        title="Topik B",
+        kind="topic",
+        body_markdown="Batas kas Rp1.000.000. [doc-2]",
+        source_doc_ids=["doc-2"],
+    )
+    index_page = WikiPage(
+        slug="index",
+        title="Indeks",
+        kind="index",
+        body_markdown="[[topik-a]] [[topik-b]]",
+        outgoing_links=["topik-a", "topik-b"],
+    )
+
+    # 1. Clean report when LLM says no contradiction
+    llm_clean = FakeLlmContradiction("TIDAK ADA KONTRADIKSI")
+    report_clean = lint_wiki([index_page, topic1, topic2], llm=llm_clean)
+    assert report_clean.ok is True
+    assert not any(f.code == "contradiction" for f in report_clean.findings)
+
+    # 2. Warning when LLM flags a contradiction
+    llm_conflict = FakeLlmContradiction(
+        "Kontradiksi antara Topik A dan Topik B mengenai limit kasbon."
+    )
+    report_conflict = lint_wiki([index_page, topic1, topic2], llm=llm_conflict)
+    assert any(f.code == "contradiction" for f in report_conflict.findings)
+
+
+def test_search_wiki_with_llm_navigation(tmp_path: Path):
+    from app.llm.client import LlmResult
+
+    class FakeLlmNavigation:
+        model = "fake-deepseek"
+
+        def complete(self, messages: list[dict], **kwargs) -> LlmResult:
+            return LlmResult(text="sop-b, sop-a", model=self.model)
+
+    store = IngestStore(tmp_path / "nav_wiki.db")
+    ensure_schema(store)
+
+    p_a = WikiPage(
+        slug="sop-a", title="SOP A", kind="topic", body_markdown="Detail SOP A"
+    )
+    p_b = WikiPage(
+        slug="sop-b", title="SOP B", kind="topic", body_markdown="Detail SOP B"
+    )
+    idx = WikiPage(
+        slug="index",
+        title="Index",
+        kind="index",
+        body_markdown="[[sop-a]] [[sop-b]]",
+        outgoing_links=["sop-a", "sop-b"],
+    )
+    store.save_wiki_state([p.to_dict() for p in [idx, p_a, p_b]], [])
+
+    hits = search_wiki(store, "pertanyaan umum", llm=FakeLlmNavigation())
+    slugs = [h.slug for h in hits]
+    assert slugs[0] == "sop-b"
+    assert slugs[1] == "sop-a"
+    store.close()

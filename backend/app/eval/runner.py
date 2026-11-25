@@ -146,6 +146,7 @@ def evaluate_suite(
     judge: Judge | None = None,
     embedder: Embedder | None = None,
     mode: str = "live",
+    seed_wiki: bool = True,
 ) -> EvalReport:
     """Run full evaluation suite across scenarios and compile aggregate report."""
     dataset = scenarios or load_dataset()
@@ -153,7 +154,7 @@ def evaluate_suite(
 
     own_store = False
     if store is None:
-        store = build_eval_store(embedder=embedder)
+        store = build_eval_store(embedder=embedder, seed_wiki=seed_wiki)
         own_store = True
 
     try:
