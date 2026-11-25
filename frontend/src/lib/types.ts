@@ -371,6 +371,32 @@ export interface SettingsResponse {
   defaults: { chat_daily_tokens: number; chat_weekly_tokens: number };
 }
 
+export type ValueSource = "saved" | "env" | "default" | "none";
+
+export interface ModelRole {
+  role: "llm" | "jev";
+  model: string;
+  base_url: string;
+  enabled: boolean;
+  model_source: ValueSource;
+  base_url_source: ValueSource;
+  key_source: ValueSource;
+  key_hint: string | null;
+  defaults: { model: string; base_url: string; has_env_key: boolean };
+}
+
+export interface ModelsResponse {
+  roles: Record<"llm" | "jev", ModelRole>;
+  ocr: { engine: "vision" | "rapid"; options: string[] };
+}
+
+export interface ConnectionTest {
+  ok: boolean;
+  detail: string;
+  model: string;
+  latency_ms: number;
+}
+
 export interface Span {
   span_id: string;
   trace_id: string;

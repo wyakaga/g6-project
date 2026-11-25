@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { ErrorState, LoadingState, PageHeader, Panel, ProgressBar, Stat } from "@/components/ui";
+import { ModelSettings } from "@/components/model-settings";
 import { api } from "@/lib/api";
 import { angka } from "@/lib/format";
 import type { SettingsResponse } from "@/lib/types";
@@ -54,10 +55,12 @@ export default function SettingsPage() {
     <main className="mx-auto max-w-5xl space-y-6 px-6 py-6">
       <PageHeader
         title="Settings"
-        subtitle="Kuota token chat dan pemakaian saat ini. Isi 0 untuk tanpa batas."
+        subtitle="Model, API key, OCR, dan kuota token chat. Nilai di .env jadi default kalau di sini dikosongkan."
       />
       {error ? <ErrorState message={error} onRetry={load} /> : null}
       {loading && !data ? <LoadingState /> : null}
+
+      <ModelSettings />
 
       {data ? (
         <>
