@@ -314,6 +314,7 @@ export interface ChatEntry {
   category: string | null;
   confidence: number | null;
   status: string;
+  created_at?: string;
 }
 
 export interface ChatResponse {
@@ -395,6 +396,12 @@ export interface ConnectionTest {
   detail: string;
   model: string;
   latency_ms: number;
+}
+
+export interface ReviewSummary {
+  review_items: number;
+  chat_entries: number;
+  total: number;
 }
 
 export interface Span {

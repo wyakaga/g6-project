@@ -167,7 +167,9 @@ def list_entries(
     if period:
         sql += " AND date LIKE ?"
         args.append(f"{period}%")
-    if status:
+    if status == "open":
+        sql += " AND status IN ('draft', 'possible_duplicate', 'pending')"
+    elif status:
         sql += " AND status = ?"
         args.append(status)
     sql += " ORDER BY created_at DESC LIMIT 100"

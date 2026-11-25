@@ -7,6 +7,8 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 
+from app.ledger.categories import CATEGORIES
+
 from .app import get_ctx
 from .jobs import AppContext
 from .services import (
@@ -17,6 +19,7 @@ from .services import (
     evidence_detail,
     ledger_query,
     periods,
+    review_summary,
     run_detail,
     runs_list,
     span_totals,
@@ -54,6 +57,11 @@ def get_categories() -> dict:
             for c in CATEGORIES
         ]
     }
+
+
+@router.get("/review/summary")
+def get_review_summary(ctx: AppContext = Depends(get_ctx)) -> dict:
+    return review_summary(ctx.store)
 
 
 @router.get("/dashboard")

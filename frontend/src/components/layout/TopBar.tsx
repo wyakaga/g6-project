@@ -2,6 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+
+import { api } from "@/lib/api";
+import type { ReviewSummary } from "@/lib/types";
 
 const NAV = [
   { href: "/dashboard", label: "Dashboard" },
@@ -16,6 +20,24 @@ const NAV = [
 ];
 
 export function TopBar() {
+  const pathname = usePathname();
+  const [review, setReview] = useState<ReviewSummary | null>(null);
+
+  const load = useCallback(() => {
+    api<ReviewSummary>("/api/v1/review/summary")
+      .then(setReview)
+      .catch(() => setReview(null));
+  }, []);
+
+  useEffect(() => {
+    load();
+    const handler = () => load();
+    window.addEventListener("review-changed", handler);
+    return () => window.removeEventListener("review-changed", handler);
+  }, [load, pathname]);
+
+  const pending = review?.total ?? 0;
+
   return (
     <header className="flex h-16 flex-shrink-0 items-center justify-between gap-6 border-b border-border bg-surface px-6">
       <Link href="/dashboard" className="flex flex-col">
@@ -32,7 +54,11 @@ export function TopBar() {
         aria-label="Navigasi utama"
       >
         {NAV.map((item) => (
-          <NavLink key={item.href} href={item.href}>
+          <NavLink
+            key={item.href}
+            href={item.href}
+            badge={item.href === "/review" && pending > 0 ? pending : null}
+          >
             {item.label}
           </NavLink>
         ))}
@@ -41,7 +67,15 @@ export function TopBar() {
   );
 }
 
-function NavLink({ href, children }: { href: string; children: React.ReactNode }) {
+function NavLink({
+  href,
+  badge,
+  children,
+}: {
+  href: string;
+  badge?: number | null;
+  children: React.ReactNode;
+}) {
   const pathname = usePathname();
   const isActive = pathname === href || pathname.startsWith(`${href}/`);
 
@@ -50,14 +84,24 @@ function NavLink({ href, children }: { href: string; children: React.ReactNode }
       href={href}
       className="group relative flex flex-col items-center py-2 focus-visible:rounded-control"
     >
-      <span
-        className={`whitespace-nowrap transition-colors ${
-          isActive
-            ? "font-semibold text-ink"
-            : "font-normal text-text-secondary group-hover:text-ink"
-        }`}
-      >
-        {children}
+      <span className="flex items-center gap-1.5">
+        <span
+          className={`whitespace-nowrap transition-colors ${
+            isActive
+              ? "font-semibold text-ink"
+              : "font-normal text-text-secondary group-hover:text-ink"
+          }`}
+        >
+          {children}
+        </span>
+        {badge ? (
+          <span
+            className="inline-flex min-w-[16px] items-center justify-center rounded-full bg-rust-fill px-1 text-[10px] font-semibold leading-4 text-canvas"
+            aria-label={`${badge} item perlu ditinjau`}
+          >
+            {badge > 99 ? "99+" : badge}
+          </span>
+        ) : null}
       </span>
       {isActive ? (
         <span

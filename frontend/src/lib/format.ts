@@ -86,6 +86,22 @@ export function durasi(value: number | null | undefined): string {
 }
 
 export const STATUS: Record<string, { label: string; className: string }> = {
+  draft: {
+    label: "draft",
+    className: "bg-amber/15 text-amber-text border-amber/30",
+  },
+  possible_duplicate: {
+    label: "kemungkinan duplikat",
+    className: "bg-rust-fill/15 text-rust-text border-rust/30",
+  },
+  confirmed: {
+    label: "terkonfirmasi",
+    className: "bg-accent-fill/15 text-accent-text border-accent/30",
+  },
+  rejected: {
+    label: "ditolak",
+    className: "bg-surface-subtle text-text-secondary border-border",
+  },
   final: {
     label: "final",
     className: "bg-accent-fill/15 text-accent-text border-accent/30",

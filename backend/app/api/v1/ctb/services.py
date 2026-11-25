@@ -280,6 +280,38 @@ def llm_cost(
     return round(total, 6), "+".join(sorted(sources)), by_model
 
 
+def review_summary(store: IngestStore) -> dict:
+    """Count the items waiting for a human decision.
+
+    Args:
+        store: The engine store.
+
+    Returns:
+        Pending closing review items, open chat entries, and their total.
+    """
+    ensure_schema(store)
+    closing_items = int(
+        rows(
+            store,
+            "SELECT COUNT(*) AS n FROM review_items WHERE status = 'pending'",
+        )[0]["n"]
+        or 0
+    )
+    chat_items = int(
+        rows(
+            store,
+            "SELECT COUNT(*) AS n FROM chat_entries "
+            "WHERE status IN ('draft', 'possible_duplicate', 'pending')",
+        )[0]["n"]
+        or 0
+    )
+    return {
+        "review_items": closing_items,
+        "chat_entries": chat_items,
+        "total": closing_items + chat_items,
+    }
+
+
 def latest_run(store: IngestStore, period: str | None) -> dict | None:
     if period:
         found = rows(
