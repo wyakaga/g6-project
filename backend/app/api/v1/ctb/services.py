@@ -173,6 +173,26 @@ def spans_for_store(store: IngestStore, run_id: str | None = None) -> list[dict]
     return _normalize_spans(found)
 
 
+def trace_runs(store: IngestStore) -> list[dict]:
+    """List every run that has spans, including chat runs without a runs row.
+
+    Args:
+        store: The engine store.
+
+    Returns:
+        Run ids with their span count and last start time, newest first.
+    """
+    ensure_schema(store)
+    try:
+        return rows(
+            store,
+            "SELECT run_id, COUNT(*) AS spans, MAX(started_at) AS last_started "
+            "FROM spans GROUP BY run_id ORDER BY last_started DESC",
+        )
+    except Exception:
+        return []
+
+
 def _normalize_spans(found: list[dict]) -> list[dict]:
     for span in found:
         span["kind"] = (span.get("kind") or "").upper()
@@ -1065,14 +1085,80 @@ def review_payload(store: IngestStore, run_id: str) -> dict | None:
     }
 
 
+TRUNCATED = "chars truncated"
+
+
+def phoenix_trace_spans(settings: Settings, run_id: str) -> list[dict]:
+    """Read a run's spans from Phoenix, degrading to [] when it is off.
+
+    Args:
+        settings: Engine settings carrying the Phoenix endpoint and auth.
+        run_id: Engine run id.
+
+    Returns:
+        Phoenix spans, or an empty list when Phoenix is unavailable.
+    """
+    from app.observability.phoenix_read import cached_trace_spans
+
+    try:
+        return cached_trace_spans(settings, run_id)
+    except Exception:
+        return []
+
+
+def merge_trace_spans(local: list[dict], remote: list[dict]) -> list[dict]:
+    """Merge Phoenix spans into the local mirror, enriching prompt text.
+
+    Args:
+        local: Spans read from the engine store or the SQLite mirror.
+        remote: Spans Phoenix holds for the same run.
+
+    Returns:
+        Local spans tagged source="mirror" (attributes filled from Phoenix
+        when missing or truncated) plus Phoenix-only spans, sorted by start.
+    """
+    by_id = {span.get("span_id"): span for span in remote if span.get("span_id")}
+    merged: list[dict] = []
+    seen: set[str] = set()
+    for span in local:
+        span = {**span, "source": span.get("source") or "mirror"}
+        other = by_id.get(span.get("span_id"))
+        if other is not None:
+            attrs = dict(span.get("attributes") or {})
+            used_phoenix = False
+            for key, value in (other.get("attributes") or {}).items():
+                current = attrs.get(key)
+                truncated = isinstance(current, str) and TRUNCATED in current
+                if current in (None, "") or truncated:
+                    attrs[key] = value
+                    used_phoenix = True
+            span["attributes"] = attrs
+            if used_phoenix:
+                span["source"] = "phoenix"
+            seen.add(str(span.get("span_id")))
+        merged.append(span)
+    merged.extend(span for sid, span in by_id.items() if sid not in seen)
+    merged.sort(key=lambda s: (s.get("started_at") or "", s.get("span_id") or ""))
+    return merged
+
+
 def trace_payload(store: IngestStore, run_id: str, settings: Settings) -> dict:
     spans = spans_for_best(store, settings, run_id)
+    remote = phoenix_trace_spans(settings, run_id)
+    if remote:
+        spans = merge_trace_spans(spans, remote)
+    else:
+        spans = [{**span, "source": span.get("source") or "mirror"} for span in spans]
+    sources = {"mirror": 0, "phoenix": 0, "read_from_phoenix": len(remote)}
+    for span in spans:
+        sources["phoenix" if span.get("source") == "phoenix" else "mirror"] += 1
     return {
         "run_id": run_id,
         "spans": spans,
         "totals": span_totals(spans, settings),
         "llm": [s for s in spans if s.get("kind") == "LLM"],
         "gates": [s for s in spans if s.get("kind") == "GUARDRAIL"],
+        "sources": sources,
     }
 
 

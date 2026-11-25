@@ -1,17 +1,116 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 
-import { EmptyState, ErrorState, LoadingState, PageHeader, Panel, Stat } from "@/components/ui";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  PageHeader,
+  Panel,
+  Stat,
+} from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { angka, durasi, tanggal } from "@/lib/format";
-import { costSourceLabel, type ClosingRow, type RunRow, type TraceResponse } from "@/lib/types";
+import {
+  costSourceLabel,
+  type ClosingRow,
+  type RunRow,
+  type Span,
+  type TraceResponse,
+  type TraceRun,
+} from "@/lib/types";
+
+type Message = { role: string; content: string };
+
+function messagesOf(span: Span): Message[] {
+  const out: Message[] = [];
+  for (let index = 0; index < 12; index += 1) {
+    const content = span.attributes[`llm.input_messages.${index}.message.content`];
+    if (typeof content !== "string") break;
+    out.push({
+      role: String(span.attributes[`llm.input_messages.${index}.message.role`] ?? "user"),
+      content,
+    });
+  }
+  if (out.length) return out;
+  const raw = span.attributes["input.value"];
+  if (typeof raw === "string" && raw.trim()) return [{ role: "input", content: raw }];
+  return out;
+}
+
+function outputOf(span: Span): string | null {
+  const message = span.attributes["llm.output_messages.0.message.content"];
+  if (typeof message === "string" && message.trim()) return message;
+  const raw = span.attributes["output.value"];
+  return typeof raw === "string" && raw.trim() ? raw : null;
+}
+
+function SourceBadge({ source }: { source?: string }) {
+  const phoenix = source === "phoenix";
+  return (
+    <span
+      className={`rounded-full border px-1.5 py-0.5 text-[10px] ${
+        phoenix
+          ? "border-accent-text/40 text-accent-text"
+          : "border-border text-text-secondary"
+      }`}
+    >
+      {phoenix ? "phoenix" : "mirror"}
+    </span>
+  );
+}
+
+function SpanDetail({ span }: { span: Span }) {
+  const messages = messagesOf(span);
+  const output = outputOf(span);
+  return (
+    <div className="space-y-3 bg-surface-subtle/60 px-4 py-3 text-xs">
+      <div className="flex flex-wrap items-center gap-3 text-[11px] text-text-secondary">
+        <span className="font-mono">{span.span_id}</span>
+        <span>trace {span.trace_id}</span>
+        <SourceBadge source={span.source} />
+        {typeof span.attributes["llm.model_name"] === "string" ? (
+          <span className="font-mono">{String(span.attributes["llm.model_name"])}</span>
+        ) : null}
+        {span.attributes["ctb.cache_hit"] ? (
+          <span className="text-amber-text">cache hit</span>
+        ) : null}
+      </div>
+      {!messages.length && !output ? (
+        <p className="text-text-secondary">
+          Span ini tidak menyimpan teks prompt/output (node non-LLM tanpa input.value).
+        </p>
+      ) : null}
+      {messages.map((message, index) => (
+        <div key={`${span.span_id}-in-${index}`}>
+          <p className="mb-1 text-[11px] font-medium text-text-secondary">
+            {message.role}
+          </p>
+          <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-control border border-border bg-canvas p-2 font-mono text-[11px] text-ink">
+            {message.content}
+          </pre>
+        </div>
+      ))}
+      {output ? (
+        <div>
+          <p className="mb-1 text-[11px] font-medium text-text-secondary">output</p>
+          <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-control border border-border bg-canvas p-2 font-mono text-[11px] text-ink">
+            {output}
+          </pre>
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 export default function TracePage() {
   const [runs, setRuns] = useState<RunRow[]>([]);
   const [closingRuns, setClosingRuns] = useState<string[]>([]);
+  const [traceRuns, setTraceRuns] = useState<TraceRun[]>([]);
   const [runId, setRunId] = useState<string>("");
   const [trace, setTrace] = useState<TraceResponse | null>(null);
+  const [expanded, setExpanded] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -20,11 +119,14 @@ export default function TracePage() {
       .then((result) => {
         setRuns(result.runs);
         const first = result.runs[0];
-        if (first) setRunId(first.run_id);
+        if (first) setRunId((current) => current || first.run_id);
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Gagal memuat run."));
     api<{ closings: ClosingRow[] }>("/api/v1/closings")
       .then((result) => setClosingRuns(result.closings.map((row) => row.run_id)))
+      .catch(() => undefined);
+    api<{ runs: TraceRun[] }>("/api/v1/trace/runs")
+      .then((result) => setTraceRuns(result.runs))
       .catch(() => undefined);
   }, []);
 
@@ -32,6 +134,7 @@ export default function TracePage() {
     if (!runId) return;
     setLoading(true);
     setError(null);
+    setExpanded(null);
     api<TraceResponse>(`/api/v1/runs/${runId}/trace`)
       .then(setTrace)
       .catch((err) => {
@@ -46,12 +149,17 @@ export default function TracePage() {
   }, [runId]);
 
   const totals = trace?.totals;
+  const known = new Set([
+    ...runs.map((run) => run.run_id),
+    ...closingRuns,
+  ]);
+  const chatRuns = traceRuns.filter((run) => !known.has(run.run_id));
 
   return (
     <main className="mx-auto max-w-7xl space-y-6 px-6 py-6">
       <PageHeader
         title="Trace"
-        subtitle="Span OpenTelemetry per run: node graph, panggilan LLM, token, dan gate."
+        subtitle="Span OpenTelemetry per run: node graph, panggilan LLM, prompt/output, token, dan gate."
         actions={
           <select
             value={runId}
@@ -60,16 +168,33 @@ export default function TracePage() {
             aria-label="Pilih run"
           >
             <option value="">Pilih run</option>
-            {runs.map((run) => (
-              <option key={run.run_id} value={run.run_id}>
-                {run.run_id}
-              </option>
-            ))}
-            {closingRuns.map((id) => (
-              <option key={id} value={id}>
-                {id}
-              </option>
-            ))}
+            {runs.length ? (
+              <optgroup label="Ingestion">
+                {runs.map((run) => (
+                  <option key={run.run_id} value={run.run_id}>
+                    {run.run_id}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null}
+            {closingRuns.length ? (
+              <optgroup label="Closing">
+                {closingRuns.map((id) => (
+                  <option key={id} value={id}>
+                    {id}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null}
+            {chatRuns.length ? (
+              <optgroup label="Chat / lainnya">
+                {chatRuns.map((run) => (
+                  <option key={run.run_id} value={run.run_id}>
+                    {run.run_id} ({run.spans} span)
+                  </option>
+                ))}
+              </optgroup>
+            ) : null}
           </select>
         }
       />
@@ -81,8 +206,14 @@ export default function TracePage() {
         <div className="grid gap-3 md:grid-cols-4">
           <Stat label="Durasi" value={durasi(totals.duration_ms)} />
           <Stat label="LLM calls" value={angka(totals.llm_calls)} />
-          <Stat label="Token masuk / keluar" value={`${angka(totals.tokens_in)} / ${angka(totals.tokens_out)}`} />
-          <Stat label="Biaya" value={totals.cost_usd === null ? "—" : `$${totals.cost_usd.toFixed(6)}`} />
+          <Stat
+            label="Token masuk / keluar"
+            value={`${angka(totals.tokens_in)} / ${angka(totals.tokens_out)}`}
+          />
+          <Stat
+            label="Biaya"
+            value={totals.cost_usd === null ? "—" : `$${totals.cost_usd.toFixed(6)}`}
+          />
           <div className="text-[11px] text-text-secondary md:col-span-4">
             {costSourceLabel(totals.cost_source)}
             {Object.entries(totals.cost_by_model ?? {}).map(([model, cost]) => (
@@ -90,45 +221,82 @@ export default function TracePage() {
                 {model} ${cost.toFixed(4)}
               </span>
             ))}
+            {trace?.sources ? (
+              <span className="ml-3">
+                span: {trace.sources.mirror} mirror
+                {trace.sources.phoenix ? `, ${trace.sources.phoenix} phoenix` : ""}
+                {trace.sources.read_from_phoenix
+                  ? ` · Phoenix mengembalikan ${trace.sources.read_from_phoenix} span`
+                  : " · Phoenix tidak aktif"}
+              </span>
+            ) : null}
           </div>
         </div>
       ) : null}
 
-      <Panel title="Span" subtitle={`${angka(trace?.spans.length ?? 0)} span`}>
+      <Panel
+        title="Span"
+        subtitle={`${angka(trace?.spans.length ?? 0)} span · klik baris untuk melihat prompt dan output`}
+      >
         {!trace?.spans.length ? (
           <EmptyState
             title="Belum ada span"
-            description="Jalankan ingestion atau closing dengan Phoenix/SQLite span mirror aktif."
+            description="Jalankan ingestion, closing, atau chat dengan span mirror aktif."
           />
         ) : (
-          <div className="max-h-[620px] overflow-auto">
+          <div className="max-h-[720px] overflow-auto">
             <table className="w-full text-left text-xs">
               <thead className="sticky top-0 border-b border-border bg-surface-subtle text-text-secondary">
                 <tr>
                   <th className="px-3 py-2 font-medium">Mulai</th>
                   <th className="px-3 py-2 font-medium">Kind</th>
                   <th className="px-3 py-2 font-medium">Nama</th>
+                  <th className="px-3 py-2 font-medium">Sumber</th>
                   <th className="px-3 py-2 text-right font-medium">Durasi</th>
                   <th className="px-3 py-2 text-right font-medium">Token</th>
                   <th className="px-3 py-2 font-medium">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {trace.spans.map((span) => (
-                  <tr key={span.span_id}>
-                    <td className="px-3 py-1.5 text-text-secondary">{tanggal(span.started_at, "long")}</td>
-                    <td className="px-3 py-1.5">{span.kind}</td>
-                    <td className="px-3 py-1.5 font-medium text-ink">{span.name}</td>
-                    <td className="px-3 py-1.5 text-right tabular-nums">{durasi(span.duration_ms)}</td>
-                    <td className="px-3 py-1.5 text-right tabular-nums">
-                      {angka(
-                        Number(span.attributes["llm.token_count.prompt"] ?? 0) +
-                          Number(span.attributes["llm.token_count.completion"] ?? 0),
-                      )}
-                    </td>
-                    <td className="px-3 py-1.5">{span.status}</td>
-                  </tr>
-                ))}
+                {trace.spans.map((span) => {
+                  const open = expanded === span.span_id;
+                  return (
+                    <Fragment key={span.span_id}>
+                      <tr
+                        onClick={() => setExpanded(open ? null : span.span_id)}
+                        className="cursor-pointer hover:bg-surface-subtle/60"
+                      >
+                        <td className="px-3 py-1.5 text-text-secondary">
+                          {tanggal(span.started_at, "long")}
+                        </td>
+                        <td className="px-3 py-1.5">{span.kind}</td>
+                        <td className="px-3 py-1.5 font-medium text-ink">
+                          {span.name}
+                        </td>
+                        <td className="px-3 py-1.5">
+                          <SourceBadge source={span.source} />
+                        </td>
+                        <td className="px-3 py-1.5 text-right tabular-nums">
+                          {durasi(span.duration_ms)}
+                        </td>
+                        <td className="px-3 py-1.5 text-right tabular-nums">
+                          {angka(
+                            Number(span.attributes["llm.token_count.prompt"] ?? 0) +
+                              Number(span.attributes["llm.token_count.completion"] ?? 0),
+                          )}
+                        </td>
+                        <td className="px-3 py-1.5">{span.status}</td>
+                      </tr>
+                      {open ? (
+                        <tr key={`${span.span_id}-detail`}>
+                          <td colSpan={7} className="p-0">
+                            <SpanDetail span={span} />
+                          </td>
+                        </tr>
+                      ) : null}
+                    </Fragment>
+                  );
+                })}
               </tbody>
             </table>
           </div>

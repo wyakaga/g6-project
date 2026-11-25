@@ -415,6 +415,13 @@ export interface Span {
   duration_ms: number;
   status: string;
   attributes: Record<string, unknown>;
+  source?: "mirror" | "phoenix" | string;
+}
+
+export interface TraceRun {
+  run_id: string;
+  spans: number;
+  last_started: string;
 }
 
 export interface TraceResponse {
@@ -423,6 +430,7 @@ export interface TraceResponse {
   totals: RunStat;
   llm: Span[];
   gates: Span[];
+  sources?: { mirror: number; phoenix: number; read_from_phoenix: number };
 }
 
 export interface RunRow {

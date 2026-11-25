@@ -61,6 +61,7 @@ convention = "google"
 "app/observability/tracing.py" = ["ALL"]
 "app/observability/span_export.py" = ["ALL"]
 "app/observability/pricing.py" = ["ALL"]
+"app/observability/phoenix_read.py" = ["ALL"]
 "app/model_settings.py" = ["ALL"]
 "app/engine_settings.py" = ["ALL"]
 "app/domain.py" = ["ALL"]

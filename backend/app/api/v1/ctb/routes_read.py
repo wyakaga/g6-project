@@ -26,6 +26,7 @@ from .services import (
     spans_for_store,
     today_period,
     trace_payload,
+    trace_runs,
 )
 
 router = APIRouter(tags=["read"])
@@ -62,6 +63,11 @@ def get_categories() -> dict:
 @router.get("/review/summary")
 def get_review_summary(ctx: AppContext = Depends(get_ctx)) -> dict:
     return review_summary(ctx.store)
+
+
+@router.get("/trace/runs")
+def get_trace_runs(ctx: AppContext = Depends(get_ctx)) -> dict:
+    return {"runs": trace_runs(ctx.store)}
 
 
 @router.get("/dashboard")
