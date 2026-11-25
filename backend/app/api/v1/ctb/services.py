@@ -209,13 +209,7 @@ def span_totals(spans: list[dict], settings: Settings) -> dict:
         int(s["attributes"].get("llm.token_count.completion") or 0) for s in llm
     )
     duration = max((s["duration_ms"] for s in (roots or spans)), default=None)
-    cost = None
-    if settings.llm_price_in is not None and settings.llm_price_out is not None:
-        cost = round(
-            (tokens_in * settings.llm_price_in + tokens_out * settings.llm_price_out)
-            / 1_000_000,
-            6,
-        )
+    cost, source, by_model = llm_cost(llm, settings)
     return {
         "duration_ms": duration,
         "llm_calls": len(llm),
@@ -223,7 +217,67 @@ def span_totals(spans: list[dict], settings: Settings) -> dict:
         "tokens_cached": tokens_cached,
         "tokens_out": tokens_out,
         "cost_usd": cost,
+        "cost_source": source,
+        "cost_by_model": by_model,
     }
+
+
+def llm_cost(
+    llm: list[dict], settings: Settings
+) -> tuple[float | None, str | None, dict[str, float]]:
+    """Price the LLM spans of one run, per model.
+
+    Args:
+        llm: LLM spans of the run.
+        settings: Engine settings for the Phoenix endpoint and env fallback price.
+
+    Returns:
+        (total cost in USD, where the prices came from, cost per model name).
+    """
+    from app.observability.pricing import (
+        ModelPrice,
+        phoenix_prices,
+        price_for,
+        span_cost,
+    )
+
+    env_price = None
+    if settings.llm_price_in is not None and settings.llm_price_out is not None:
+        env_price = ModelPrice(
+            "env", ".*", False, settings.llm_price_in, settings.llm_price_out, None
+        )
+    prices = (
+        phoenix_prices(settings)
+        if any(int(s["attributes"].get("llm.token_count.total") or 0) for s in llm)
+        else []
+    )
+    total = 0.0
+    sources: set[str] = set()
+    by_model: dict[str, float] = {}
+    for span in llm:
+        attrs = span["attributes"]
+        tokens_in = int(attrs.get("llm.token_count.prompt") or 0)
+        tokens_cached = int(attrs.get("llm.token_count.prompt_details.cache_read") or 0)
+        tokens_out = int(attrs.get("llm.token_count.completion") or 0)
+        if not tokens_in and not tokens_out:
+            continue
+        model = str(attrs.get("llm.model_name") or "")
+        price = price_for(model, prices)
+        source = "phoenix"
+        if price is None:
+            price, source = env_price, "env"
+        if price is None:
+            sources.add("missing")
+            continue
+        cost = span_cost(tokens_in, tokens_cached, tokens_out, price)
+        total += cost
+        sources.add(source)
+        by_model[model or "?"] = round(by_model.get(model or "?", 0.0) + cost, 6)
+    if not sources:
+        return (0.0, "cache", {}) if llm else (None, None, {})
+    if sources == {"missing"}:
+        return None, None, {}
+    return round(total, 6), "+".join(sorted(sources)), by_model
 
 
 def latest_run(store: IngestStore, period: str | None) -> dict | None:

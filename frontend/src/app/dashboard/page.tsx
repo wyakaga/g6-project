@@ -258,7 +258,7 @@ export default function DashboardPage() {
                 {run ? (
                   <p className="mt-1 text-text-secondary">
                     {run.run_id} · {run.llm_calls} LLM · {angka(run.tokens_in + run.tokens_out)} token ·{" "}
-                    {run.cost_usd !== null ? `$${run.cost_usd.toFixed(4)}` : "biaya belum diset"}
+                    {run.cost_usd !== null ? `$${run.cost_usd.toFixed(4)}` : "harga belum ada"}
                   </p>
                 ) : (
                   <p className="mt-1 text-text-secondary">Belum ada run.</p>

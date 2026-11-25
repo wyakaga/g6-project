@@ -93,6 +93,17 @@ export interface RunStat {
   tokens_cached: number;
   tokens_out: number;
   cost_usd: number | null;
+  cost_source?: string | null;
+  cost_by_model?: Record<string, number>;
+}
+
+export function costSourceLabel(source?: string | null): string {
+  if (!source) return "model belum punya harga di Phoenix";
+  if (source === "cache") return "semua jawaban dari cache, tanpa biaya";
+  if (source === "phoenix") return "harga per model dari Phoenix";
+  if (source === "env") return "harga dari .env";
+  if (source.includes("missing")) return "sebagian model belum punya harga di Phoenix";
+  return "harga dari Phoenix + .env";
 }
 
 export interface MonthlyPoint {

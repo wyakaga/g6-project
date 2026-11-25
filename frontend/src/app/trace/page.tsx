@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { EmptyState, ErrorState, LoadingState, PageHeader, Panel, Stat } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { angka, durasi, tanggal } from "@/lib/format";
-import type { ClosingRow, RunRow, TraceResponse } from "@/lib/types";
+import { costSourceLabel, type ClosingRow, type RunRow, type TraceResponse } from "@/lib/types";
 
 export default function TracePage() {
   const [runs, setRuns] = useState<RunRow[]>([]);
@@ -83,6 +83,14 @@ export default function TracePage() {
           <Stat label="LLM calls" value={angka(totals.llm_calls)} />
           <Stat label="Token masuk / keluar" value={`${angka(totals.tokens_in)} / ${angka(totals.tokens_out)}`} />
           <Stat label="Biaya" value={totals.cost_usd === null ? "—" : `$${totals.cost_usd.toFixed(6)}`} />
+          <div className="text-[11px] text-text-secondary md:col-span-4">
+            {costSourceLabel(totals.cost_source)}
+            {Object.entries(totals.cost_by_model ?? {}).map(([model, cost]) => (
+              <span key={model} className="ml-3 font-mono">
+                {model} ${cost.toFixed(4)}
+              </span>
+            ))}
+          </div>
         </div>
       ) : null}
 
