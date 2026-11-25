@@ -89,8 +89,26 @@ def hitung(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
                     message="answer used unsupported numbers",
                 )
             )
+    query_id = state.get("query_id") or "laba_rugi"
+    retrieved_context = [
+        {
+            "source_type": "query_error" if "error" in facts else "query_facts",
+            "label": f"query:{query_id}",
+            "content": (
+                str(facts.get("error"))
+                if "error" in facts
+                else json.dumps(facts, ensure_ascii=False, default=str)
+            ),
+            "metadata": {
+                "query_id": query_id,
+                "params": state.get("params", {}),
+                "period": state.get("period"),
+            },
+        }
+    ]
     return {
         "facts": facts,
         "answer": answer or template_answer(facts),
         "issues": issues,
+        "retrieved_context": retrieved_context,
     }

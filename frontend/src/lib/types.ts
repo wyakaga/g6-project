@@ -302,6 +302,14 @@ export interface Citation {
   title: string;
   section: string | null;
   score: number;
+  excerpt?: string;
+}
+
+export interface RetrievedContextItem {
+  source_type: string;
+  label: string;
+  content: string;
+  metadata?: Record<string, unknown>;
 }
 
 export interface ChatEntry {
@@ -323,6 +331,7 @@ export interface ChatResponse {
   answer: string;
   facts: Record<string, unknown> | null;
   citations: Citation[];
+  retrieved_context?: RetrievedContextItem[];
   entry: ChatEntry | null;
   issues: { code: string; message: string }[];
   period: string | null;

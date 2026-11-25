@@ -89,6 +89,7 @@ def post_chat(body: ChatBody, ctx: AppContext = Depends(get_ctx)) -> dict:
         "answer": state.get("answer"),
         "facts": state.get("facts"),
         "citations": state.get("citations") or [],
+        "retrieved_context": state.get("retrieved_context") or [],
         "entry": state.get("entry"),
         "issues": state.get("issues") or [],
         "period": state.get("period"),

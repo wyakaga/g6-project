@@ -50,6 +50,7 @@ convention = "google"
 "app/ingestion/**" = ["ALL"]
 "app/closing/**" = ["ALL"]
 "app/chatbot/**" = ["ALL"]
+"app/eval/**" = ["ALL"]
 "app/ledger/categories.py" = ["ALL"]
 "app/ledger/matching.py" = ["ALL"]
 "app/ledger/pnl.py" = ["ALL"]
@@ -66,6 +67,7 @@ convention = "google"
 "app/engine_settings.py" = ["ALL"]
 "app/domain.py" = ["ALL"]
 "tests/engine/**" = ["ALL"]
+"tests/eval/**" = ["ALL"]
 "scripts/**" = ["ALL"]
 "tests/**" = [
   "S101",   # Use of assert detected
@@ -98,6 +100,7 @@ module = [
   "app.ingestion.*",
   "app.closing.*",
   "app.chatbot.*",
+  "app.eval.*",
   "app.ledger.categories",
   "app.ledger.matching",
   "app.ledger.pnl",

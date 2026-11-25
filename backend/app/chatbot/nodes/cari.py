@@ -64,6 +64,14 @@ def cari(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
     if ctx.embedder is None:
         return {
             "answer": "Pencarian dokumen belum aktif (embedding tidak tersedia).",
+            "retrieved_context": [
+                {
+                    "source_type": "policy_empty",
+                    "label": "policy:disabled",
+                    "content": "Pencarian dokumen belum aktif (embedding tidak tersedia).",
+                    "metadata": {"reason": "embedding_off"},
+                }
+            ],
             "issues": [
                 Issue(
                     doc_id=None,
@@ -80,6 +88,14 @@ def cari(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
             span.set_attribute("ctb.error_class", type(error).__name__)
             return {
                 "answer": "Pencarian dokumen SOP gagal dijalankan karena layanan embedding tidak dapat dihubungi saat ini.",
+                "retrieved_context": [
+                    {
+                        "source_type": "policy_empty",
+                        "label": "policy:error",
+                        "content": f"chat search embedding error: {error}",
+                        "metadata": {"reason": "embedding_failed"},
+                    }
+                ],
                 "issues": [
                     Issue(
                         doc_id=None,
@@ -97,6 +113,17 @@ def cari(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
                 "Silakan unggah dan ingest ulang dokumen SOP agar indeks sesuai."
             ),
             "citations": [],
+            "retrieved_context": [
+                {
+                    "source_type": "policy_empty",
+                    "label": "policy:mismatched_model",
+                    "content": f"Dokumen SOP diindeks dengan {mismatched_model}, query dengan {getattr(ctx.embedder, 'name', '')}",
+                    "metadata": {
+                        "indexed_model": mismatched_model,
+                        "query_model": getattr(ctx.embedder, "name", ""),
+                    },
+                }
+            ],
             "issues": [
                 Issue(
                     doc_id=None,
@@ -110,6 +137,14 @@ def cari(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
         return {
             "answer": "Saya tidak menemukan bagian SOP atau Q&A yang membahas hal itu.",
             "citations": [],
+            "retrieved_context": [
+                {
+                    "source_type": "policy_empty",
+                    "label": "policy:no_hits",
+                    "content": "Tidak ada bagian SOP atau Q&A yang relevan ditemukan untuk pertanyaan ini.",
+                    "metadata": {"min_score": MIN_SCORE},
+                }
+            ],
         }
     citations = [
         Citation(
@@ -118,7 +153,23 @@ def cari(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
             title=c["title"],
             section=c["section"],
             score=round(score, 3),
+            excerpt=c["text"],
         )
+        for i, (score, c) in enumerate(hits, start=1)
+    ]
+    retrieved_context = [
+        {
+            "source_type": "policy_chunk",
+            "label": f"[{i}] {c['title']} / {c['section'] or '-'}",
+            "content": c["text"],
+            "metadata": {
+                "n": i,
+                "doc_id": c["doc_id"],
+                "title": c["title"],
+                "section": c["section"],
+                "score": round(score, 3),
+            },
+        }
         for i, (score, c) in enumerate(hits, start=1)
     ]
     context = "\n\n".join(
@@ -157,5 +208,6 @@ def cari(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
     return {
         "answer": f"{answer}\n\nSumber:\n{sources}",
         "citations": citations,
+        "retrieved_context": retrieved_context,
         "issues": issues,
     }
