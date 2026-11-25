@@ -55,7 +55,7 @@ def layout(lines: list) -> OcrPage:
 
 class VisionOcrEngine:
     def __init__(
-        self, llm: LlmClient, px=None, max_tokens: int = 16000, workers: int = 8
+        self, llm: LlmClient, px=None, max_tokens: int = 32000, workers: int = 4
     ) -> None:
         self.llm = llm
         self.px = px
