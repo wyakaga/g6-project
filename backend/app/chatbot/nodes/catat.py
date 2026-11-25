@@ -1,11 +1,18 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from datetime import timedelta
 
 from langgraph.runtime import Runtime
 
-from app.ledger.categories import BY_NAME, FALLBACK, fits_direction, prompt_list
+from app.ledger.categories import (
+    BY_NAME,
+    CATEGORIES,
+    FALLBACK,
+    fits_direction,
+    prompt_list,
+)
 from app.closing.report import rupiah
 from app.ledger.repository import ensure_schema, rows
 from app.domain import Issue
@@ -50,7 +57,15 @@ def catat(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
         )
         return {
             "answer": f"Belum saya catat: {reason}. Tulis satu transaksi dengan satu nominal, "
-            "misalnya 'beli mocaf 25kg 325rb hari ini'."
+            "misalnya 'beli mocaf 25kg 325rb hari ini'.",
+            "retrieved_context": [
+                {
+                    "source_type": "parsed_entry",
+                    "label": "catat:invalid",
+                    "content": f"Pesan tidak memiliki tepat 1 nominal (ditemukan: {amounts}).",
+                    "metadata": {"parsed_amounts": amounts, "valid": False},
+                }
+            ],
         }
     amount = amounts[0]
     when = parse_date(message, ctx.today)
@@ -177,12 +192,46 @@ def catat(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
         )
     if category == FALLBACK:
         text += " Kategorinya belum pasti, nanti ditinjau PIC."
-    return {"entry": entry, "answer": text, "issues": issues}
+    retrieved_context = [
+        {
+            "source_type": "parsed_entry",
+            "label": "catat:entry",
+            "content": json.dumps(entry, ensure_ascii=False, default=str),
+            "metadata": {
+                "parsed_amounts": amounts,
+                "parsed_date": when.isoformat(),
+                "allowed_categories": [c.name for c in CATEGORIES],
+            },
+        },
+        {
+            "source_type": "duplicate_check",
+            "label": "catat:duplicates",
+            "content": json.dumps(duplicates, ensure_ascii=False, default=str),
+            "metadata": {
+                "count": len(duplicates),
+                "date_window": [lo, hi],
+            },
+        },
+    ]
+    return {
+        "entry": entry,
+        "answer": text,
+        "issues": issues,
+        "retrieved_context": retrieved_context,
+    }
 
 
 def lainnya(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
     return {
         "answer": "Saya bisa membantu: (1) menghitung angka pembukuan, misalnya 'berapa laba bersih Januari?', "
         "(2) mencari aturan di SOP/Q&A, misalnya 'biaya admin bank masuk kategori apa?', "
-        "(3) mencatat transaksi, misalnya 'beli mocaf 25kg 325rb hari ini'."
+        "(3) mencatat transaksi, misalnya 'beli mocaf 25kg 325rb hari ini'.",
+        "retrieved_context": [
+            {
+                "source_type": "capability_menu",
+                "label": "help:menu",
+                "content": "Daftar kemampuan: (1) hitung angka pembukuan, (2) cari aturan SOP, (3) catat transaksi.",
+                "metadata": {"supported_intents": ["hitung", "cari", "catat"]},
+            }
+        ],
     }

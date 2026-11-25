@@ -14,6 +14,7 @@ const STAGE_LABELS: Record<string, string> = {
   read_receipt: "Membaca nota",
   parse_policy: "Membaca SOP / Q&A",
   embed_policy: "Embedding SOP",
+  compile_wiki: "Kompilasi wiki SOP",
   validate: "Validasi angka",
   persist: "Menyimpan ke database",
 };

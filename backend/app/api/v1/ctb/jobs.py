@@ -41,6 +41,7 @@ JOB_PLANS = {
         "read_receipt",
         "parse_policy",
         "embed_policy",
+        "compile_wiki",
         "validate",
         "persist",
     ],
@@ -336,6 +337,7 @@ def start_ingest(
                 store=ctx.store,
                 llm=ctx.llm(),
                 embedder=ctx.embedder(),
+                wiki_dir=getattr(ctx.settings, "wiki_dir", ""),
                 checkpointer=ctx.checkpointer,
                 run_id=run_id,
                 on_node=lambda name, update: ctx.jobs.node(

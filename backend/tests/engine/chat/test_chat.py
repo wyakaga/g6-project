@@ -130,6 +130,68 @@ def test_cari_returns_cited_answer(px, closed, scripted_llm):
     assert out["citations"] and "Sumber:" in out["answer"]
 
 
+def test_cari_succeeds_via_wiki_without_embedder(px, closed, scripted_llm):
+    out = ask(
+        "biaya admin bank masuk kategori apa?",
+        px=px,
+        store=closed,
+        llm=scripted_llm,
+        embedder=None,
+        today=TODAY,
+    )
+    assert out["intent"] == "cari"
+    assert out["citations"] and "Sumber:" in out["answer"]
+    assert out["retrieved_context"][0]["source_type"] == "wiki_page"
+
+
+def test_cari_embedder_failure_returns_graceful_issue(px, closed, scripted_llm):
+    # Test legacy vector search fallback when wiki is uncompiled
+    with closed.lock, closed.connection:
+        closed.connection.execute("DELETE FROM wiki_pages")
+
+    class BrokenEmbedder:
+        name = "broken"
+
+        def embed(self, texts):
+            raise RuntimeError("Embedder service unreachable")
+
+    out = ask(
+        "biaya admin bank masuk kategori apa?",
+        px=px,
+        store=closed,
+        llm=scripted_llm,
+        embedder=BrokenEmbedder(),
+        today=TODAY,
+    )
+    assert out["intent"] == "cari"
+    assert "gagal dijalankan" in out["answer"]
+    assert any(i["code"] == "embedding_failed" for i in out.get("issues", []))
+
+
+def test_cari_mismatched_model_returns_guidance(px, closed, scripted_llm):
+    # Test legacy vector search fallback when wiki is uncompiled
+    with closed.lock, closed.connection:
+        closed.connection.execute("DELETE FROM wiki_pages")
+
+    class OtherModelEmbedder:
+        name = "api:different-model"
+
+        def embed(self, texts):
+            return [[0.1] * 128]
+
+    out = ask(
+        "biaya admin bank masuk kategori apa?",
+        px=px,
+        store=closed,
+        llm=scripted_llm,
+        embedder=OtherModelEmbedder(),
+        today=TODAY,
+    )
+    assert out["intent"] == "cari"
+    assert "diindeks menggunakan model" in out["answer"]
+    assert any(i["code"] == "embed_model_mismatch" for i in out.get("issues", []))
+
+
 def test_catat_stores_entry_and_flags_duplicate(px, closed, scripted_llm):
     first = ask(
         "beli kardus 85rb tanggal 15/01/2026",
@@ -188,3 +250,54 @@ def test_catat_entry_flows_into_next_closing(px, closed, scripted_llm, tmp_path)
 def test_catat_needs_exactly_one_amount(px, closed):
     out = ask("beli tepung", px=px, store=closed, llm=None, today=TODAY)
     assert out["intent"] in ("catat", "cari") and "entry" not in out
+
+
+def test_cari_wiki_first_retrieval_with_clean_excerpt(px, closed):
+    from app.wiki import WikiPage
+
+    topic = WikiPage(
+        slug="prosedur-otorisasi-kas",
+        title="SOP Otorisasi Kas",
+        kind="topic",
+        body_markdown="Tata cara otorisasi kas operasional untuk kebutuhan harian pabrik lokality.\n\n---\n**Rujukan Sumber:** [doc_eval | SOP Kas]",
+        outgoing_links=[],
+        source_doc_ids=["doc_eval"],
+    )
+    idx = WikiPage(
+        slug="index",
+        title="Index",
+        kind="index",
+        body_markdown="[[prosedur-otorisasi-kas]]",
+        outgoing_links=["prosedur-otorisasi-kas"],
+    )
+    closed.save_wiki_state([p.to_dict() for p in [idx, topic]], [])
+
+    out = ask(
+        "Bagaimana prosedur otorisasi kas operasional menurut SOP?",
+        px=px,
+        store=closed,
+        llm=None,
+        embedder=HashingEmbedder(),
+        today=TODAY,
+    )
+    assert out["intent"] == "cari"
+    answer = out["answer"]
+    assert "Menurut SOP Otorisasi Kas" in answer
+    assert "---\n**Rujukan Sumber:**" not in answer
+    assert "[1]" in answer
+    assert "Sumber:" in answer
+
+
+def test_cari_fallback_to_vector_search_when_no_wiki(px, closed):
+    closed.save_wiki_state([], [])
+    out = ask(
+        "bagaimana prosedur rekonsiliasi?",
+        px=px,
+        store=closed,
+        llm=None,
+        embedder=HashingEmbedder(),
+        today=TODAY,
+    )
+    assert out["intent"] == "cari"
+    assert "answer" in out
+    assert len(out.get("retrieved_context", [])) > 0

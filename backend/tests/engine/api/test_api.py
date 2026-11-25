@@ -568,11 +568,20 @@ def test_review_summary_counts_chat_drafts_and_review_items(client):
 def test_job_progress_stages():
     registry = JobRegistry()
     job = registry.create("ingest", {"period": "2026-01"})
-    assert job["progress"] == {"done": 0, "total": 8, "percent": 0}
+    assert job["progress"] == {"done": 0, "total": 9, "percent": 0}
     registry.node(job["id"], "intake", {})
     registry.node(job["id"], "intake", {})
-    assert registry.get(job["id"])["progress"] == {"done": 1, "total": 8, "percent": 12}
+    assert registry.get(job["id"])["progress"] == {"done": 1, "total": 9, "percent": 11}
     registry.node(job["id"], "validate", {})
-    assert registry.get(job["id"])["progress"]["percent"] == 25
+    assert registry.get(job["id"])["progress"]["percent"] == 22
     registry.update(job["id"], status="done")
     assert registry.get(job["id"])["progress"]["percent"] == 100
+
+
+def test_wiki_endpoints_in_api(client):
+    res = client.get("/api/wiki")
+    assert res.status_code == 200
+    assert "pages" in res.json()
+    lint = client.post("/api/wiki/lint")
+    assert lint.status_code == 200
+    assert "ok" in lint.json()

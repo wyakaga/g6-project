@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: lokality
       POSTGRES_DB: lokality
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -47,8 +47,14 @@ services:
       - CLEF_API_KEY=${CLEF_API_KEY:-}
       - CLEF_URL=${CLEF_URL:-}
       - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      - OLLAMA_TIMEOUT=${OLLAMA_TIMEOUT:-3.0}
+      - EMBED_FALLBACK_COOLDOWN=${EMBED_FALLBACK_COOLDOWN:-60.0}
       - EMBED_MODEL=${EMBED_MODEL:-bge-m3}
       - EMBED_DIM=${EMBED_DIM:-1024}
+      - EMBED_API_KEY=${EMBED_API_KEY:-}
+      - EMBED_API_BASE_URL=${EMBED_API_BASE_URL:-}
+      - EMBED_API_MODEL=${EMBED_API_MODEL:-}
+      - EMBED_API_DIM=${EMBED_API_DIM:-0}
       - PHOENIX_ENDPOINT=${PHOENIX_ENDPOINT:-}
       - PHOENIX_PROJECT=${PHOENIX_PROJECT:-close-the-books}
       - PHOENIX_USER=${PHOENIX_USER:-}

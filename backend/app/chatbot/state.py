@@ -14,6 +14,14 @@ class Citation(TypedDict):
     title: str
     section: str | None
     score: float
+    excerpt: NotRequired[str]
+
+
+class RetrievedContext(TypedDict):
+    source_type: str
+    label: str
+    content: str
+    metadata: NotRequired[dict]
 
 
 class ChatState(TypedDict):
@@ -24,6 +32,7 @@ class ChatState(TypedDict):
     params: NotRequired[dict]
     facts: NotRequired[dict]
     citations: NotRequired[list[Citation]]
+    retrieved_context: NotRequired[list[RetrievedContext]]
     entry: NotRequired[dict]
     answer: NotRequired[str]
     issues: NotRequired[Annotated[list[Issue], operator.add]]

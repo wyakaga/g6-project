@@ -37,7 +37,7 @@ Stack choices come from the Close-the-Books spec; versions are the newest stable
 - **Parsing:** pymupdf for PDF text layers, openpyxl 3.1.5 for xlsx, DeepSeek vision for receipt photos. No separate OCR library.
 - **Judgment:** Jev 1.14 with Clef fallback (identical API contract, switching is a base URL change).
 - **Language, tools, vision, narrative:** DeepSeek V4.1 Flash.
-- **Embedding:** bge-m3 served locally via Ollama.
+- **Embedding:** bge-m3 served locally via Ollama with automatic fallback to OpenAI-compatible API embedder for SOP/policy RAG.
 - **Observability:** OpenTelemetry SDK writing to our own spans table plus a trace page (OTel GenAI semantic conventions). No Langfuse for v1.
 - **Eval:** pytest 9 + our own harness (golden set of 12 monthly scenarios).
 - **Auth:** session cookie + argon2, two roles (data steward, reviewer), single tenant.
@@ -56,6 +56,7 @@ backend/
     judgment/        # Jev and Clef client, prompt versions
     llm/             # DeepSeek client (tools, vision, narrative)
     rag/             # bge-m3 embeddings and vector search for the document branch
+    wiki/            # compiled markdown wiki, incremental compiler, lint, index retriever
     observability/   # spans table, trace page, audit packet
   docs/
     ai-guardrails.md # AI engineering guardrails (moved out of this file)
@@ -78,6 +79,7 @@ Backend:
 - Tests: `cd backend && pytest -v` (single test: `pytest tests/test_parsing.py -k "forward_fill"`)
 - Lint and typecheck: `cd backend && ruff check . && mypy app`
 - Migrations: `cd backend && alembic revision --autogenerate -m "..."` then `alembic upgrade head`
+- Wiki CLI: `python scripts/wiki.py [compile|lint|export|inspect]`
 
 Frontend:
 

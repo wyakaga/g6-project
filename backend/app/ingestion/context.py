@@ -17,3 +17,4 @@ class IngestContext:
     store: IngestStore | None = None
     llm: LlmClient | None = None
     embedder: Embedder | None = None
+    wiki_dir: str = ""

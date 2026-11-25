@@ -47,3 +47,7 @@ class OcrBody(BaseModel):
 
 class EntryActionBody(BaseModel):
     category: str | None = None
+
+
+class CompileWikiBody(BaseModel):
+    force: bool = False

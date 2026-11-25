@@ -50,6 +50,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     from .routes_ingest import router as ingest_router
     from .routes_read import router as read_router
     from .routes_settings import router as settings_router
+    from .routes_wiki import router as wiki_router
 
     @app.get("/api/health")
     def health() -> dict:
@@ -62,6 +63,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         closings_router,
         chat_router,
         settings_router,
+        wiki_router,
     ):
         app.include_router(router, prefix="/api", dependencies=[Depends(role)])
     return app

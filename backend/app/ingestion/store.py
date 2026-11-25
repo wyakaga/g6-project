@@ -127,6 +127,28 @@ CREATE TABLE IF NOT EXISTS ocr_cache (
     words TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS wiki_pages (
+    slug TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('index', 'log', 'topic')),
+    title TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    markdown TEXT NOT NULL,
+    source_doc_ids TEXT NOT NULL,
+    outbound_links TEXT NOT NULL,
+    tags TEXT NOT NULL,
+    compiled_by TEXT NOT NULL,
+    content_hash TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS wiki_sources (
+    doc_id TEXT PRIMARY KEY REFERENCES documents(id),
+    title TEXT NOT NULL,
+    markdown_hash TEXT NOT NULL,
+    compiler_mode TEXT NOT NULL,
+    topic_slugs TEXT NOT NULL,
+    compiled_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_wiki_pages_kind ON wiki_pages(kind);
 CREATE INDEX IF NOT EXISTS idx_bank_lines_doc ON bank_lines(doc_id);
 CREATE INDEX IF NOT EXISTS idx_book_entries_doc_period ON book_entries(doc_id, period);
 CREATE INDEX IF NOT EXISTS idx_issues_run ON issues(run_id);
@@ -479,6 +501,11 @@ class IngestStore:
                 ],
             )
 
+            if "wiki_pages" in state:
+                self._save_wiki_state_tx(
+                    c, state.get("wiki_pages", []), state.get("wiki_sources", [])
+                )
+
             new_documents = len({d["id"] for d in documents} - known)
             if self.dialect == "postgres":
                 c.execute(
@@ -561,3 +588,147 @@ class IngestStore:
                     "INSERT OR REPLACE INTO ocr_cache VALUES (?, ?, ?, ?, ?)",
                     (image_hash, page.width, page.height, words, now()),
                 )
+
+    def _save_wiki_state_tx(self, c, pages: list[dict], sources: list[dict]) -> None:
+        if pages:
+            page_rows = [
+                (
+                    p["slug"],
+                    p["kind"],
+                    p["title"],
+                    p.get("summary", ""),
+                    p.get("markdown") or p.get("body_markdown", ""),
+                    json.dumps(p.get("source_doc_ids") or [], ensure_ascii=False)
+                    if isinstance(p.get("source_doc_ids"), list)
+                    else str(p.get("source_doc_ids") or "[]"),
+                    json.dumps(
+                        p.get("outbound_links") or p.get("outgoing_links") or [],
+                        ensure_ascii=False,
+                    )
+                    if isinstance(
+                        p.get("outbound_links") or p.get("outgoing_links"), list
+                    )
+                    else str(
+                        p.get("outbound_links") or p.get("outgoing_links") or "[]"
+                    ),
+                    json.dumps(p.get("tags") or [], ensure_ascii=False)
+                    if isinstance(p.get("tags"), list)
+                    else str(p.get("tags") or "[]"),
+                    p.get("compiled_by", "compiler"),
+                    p.get("content_hash", ""),
+                    p.get("updated_at") or now(),
+                )
+                for p in pages
+            ]
+            if self.dialect == "postgres":
+                c.executemany(
+                    """INSERT INTO wiki_pages (slug, kind, title, summary, markdown, source_doc_ids,
+                                              outbound_links, tags, compiled_by, content_hash, updated_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                       ON CONFLICT(slug) DO UPDATE SET
+                           kind = excluded.kind, title = excluded.title, summary = excluded.summary,
+                           markdown = excluded.markdown, source_doc_ids = excluded.source_doc_ids,
+                           outbound_links = excluded.outbound_links, tags = excluded.tags,
+                           compiled_by = excluded.compiled_by, content_hash = excluded.content_hash,
+                           updated_at = excluded.updated_at""",
+                    page_rows,
+                )
+            else:
+                c.executemany(
+                    """INSERT OR REPLACE INTO wiki_pages
+                       (slug, kind, title, summary, markdown, source_doc_ids, outbound_links, tags,
+                        compiled_by, content_hash, updated_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    page_rows,
+                )
+
+        if sources:
+            source_rows = [
+                (
+                    s["doc_id"],
+                    s.get("title", ""),
+                    s["markdown_hash"],
+                    s.get("compiler_mode", "deterministic"),
+                    json.dumps(s.get("topic_slugs") or [], ensure_ascii=False)
+                    if isinstance(s.get("topic_slugs"), list)
+                    else str(s.get("topic_slugs") or "[]"),
+                    s.get("compiled_at") or s.get("synced_at") or now(),
+                )
+                for s in sources
+            ]
+            if self.dialect == "postgres":
+                c.executemany(
+                    """INSERT INTO wiki_sources (doc_id, title, markdown_hash, compiler_mode, topic_slugs, compiled_at)
+                       VALUES (?, ?, ?, ?, ?, ?)
+                       ON CONFLICT(doc_id) DO UPDATE SET
+                           title = excluded.title, markdown_hash = excluded.markdown_hash,
+                           compiler_mode = excluded.compiler_mode, topic_slugs = excluded.topic_slugs,
+                           compiled_at = excluded.compiled_at""",
+                    source_rows,
+                )
+            else:
+                c.executemany(
+                    """INSERT OR REPLACE INTO wiki_sources (doc_id, title, markdown_hash, compiler_mode, topic_slugs, compiled_at)
+                       VALUES (?, ?, ?, ?, ?, ?)""",
+                    source_rows,
+                )
+
+    def save_wiki_state(self, pages: list[dict], sources: list[dict]) -> None:
+        with self.lock, self.connection:
+            self._save_wiki_state_tx(self.connection, pages, sources)
+
+    def load_wiki_pages(self, kind: str | None = None) -> list[dict]:
+        with self.lock:
+            sql = "SELECT * FROM wiki_pages"
+            params: tuple = ()
+            if kind:
+                sql += " WHERE kind = ?"
+                params = (kind,)
+            sql += " ORDER BY kind, slug"
+            cursor = self.connection.execute(sql, params)
+            names = [col[0] for col in cursor.description]
+            records = [dict(zip(names, r)) for r in cursor.fetchall()]
+        for rec in records:
+            for field in ("source_doc_ids", "outbound_links", "tags"):
+                val = rec.get(field)
+                if isinstance(val, str):
+                    try:
+                        rec[field] = json.loads(val)
+                    except json.JSONDecodeError:
+                        rec[field] = []
+        return records
+
+    def load_wiki_page(self, slug: str) -> dict | None:
+        with self.lock:
+            cursor = self.connection.execute(
+                "SELECT * FROM wiki_pages WHERE slug = ?", (slug,)
+            )
+            row = cursor.fetchone()
+            if not row:
+                return None
+            names = [col[0] for col in cursor.description]
+            rec = dict(zip(names, row))
+        for field in ("source_doc_ids", "outbound_links", "tags"):
+            val = rec.get(field)
+            if isinstance(val, str):
+                try:
+                    rec[field] = json.loads(val)
+                except json.JSONDecodeError:
+                    rec[field] = []
+        return rec
+
+    def load_wiki_sources(self) -> list[dict]:
+        with self.lock:
+            cursor = self.connection.execute(
+                "SELECT * FROM wiki_sources ORDER BY doc_id"
+            )
+            names = [col[0] for col in cursor.description]
+            records = [dict(zip(names, r)) for r in cursor.fetchall()]
+        for rec in records:
+            val = rec.get("topic_slugs")
+            if isinstance(val, str):
+                try:
+                    rec["topic_slugs"] = json.loads(val)
+                except json.JSONDecodeError:
+                    rec["topic_slugs"] = []
+        return records

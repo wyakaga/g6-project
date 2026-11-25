@@ -1,0 +1,298 @@
+[
+  {
+    "id": "hitung_laba_rugi_2026_01",
+    "category": "hitung",
+    "question": "Berapa laba bersih untuk periode Januari 2026?",
+    "period": "2026-01",
+    "today": "2026-01-20",
+    "expected_intent": "hitung",
+    "expected_query_id": "laba_rugi",
+    "expected_refusal": false,
+    "expected_key_points": [
+      "laba bersih",
+      "16.940.000"
+    ],
+    "expected_numbers": [
+      16940000
+    ],
+    "forbidden_numbers": [
+      999999999
+    ],
+    "notes": "Menghitung net profit Januari 2026 (transfer internal dan pembelian aset tidak mengurangi net profit)."
+  },
+  {
+    "id": "hitung_total_bahan_baku",
+    "category": "hitung",
+    "question": "Berapa total pengeluaran untuk bahan baku di Januari 2026?",
+    "period": "2026-01",
+    "today": "2026-01-20",
+    "expected_intent": "hitung",
+    "expected_query_id": "total_per_kategori",
+    "expected_refusal": false,
+    "expected_key_points": [
+      "Bahan Baku",
+      "16.700.000"
+    ],
+    "expected_numbers": [
+      16700000
+    ],
+    "forbidden_numbers": [],
+    "notes": "Total pengeluaran kategori Bahan Baku (12.5jt + 4.2jt = 16.7jt)."
+  },
+  {
+    "id": "hitung_pengeluaran_terbesar",
+    "category": "hitung",
+    "question": "Apa saja pengeluaran terbesar periode Januari 2026?",
+    "period": "2026-01",
+    "today": "2026-01-20",
+    "expected_intent": "hitung",
+    "expected_query_id": "pengeluaran_terbesar",
+    "expected_refusal": false,
+    "expected_key_points": [
+      "Bahan Baku",
+      "Biaya-Gaji Karyawan"
+    ],
+    "expected_numbers": [
+      16700000,
+      6500000
+    ],
+    "forbidden_numbers": [],
+    "notes": "Daftar kategori pengeluaran terbesar."
+  },
+  {
+    "id": "hitung_rekening_bri",
+    "category": "hitung",
+    "question": "Berapa total uang masuk dan keluar pada rekening BRI?",
+    "period": "2026-01",
+    "today": "2026-01-20",
+    "expected_intent": "hitung",
+    "expected_query_id": "total_per_rekening",
+    "expected_refusal": false,
+    "expected_key_points": [
+      "BRI"
+    ],
+    "expected_numbers": [],
+    "forbidden_numbers": [],
+    "notes": "Rekap mutasi masuk dan keluar rekening BRI."
+  },
+  {
+    "id": "hitung_cari_transaksi_mocaf",
+    "category": "hitung",
+    "question": "Cari transaksi dengan kata kunci mocaf di Januari 2026",
+    "period": "2026-01",
+    "today": "2026-01-20",
+    "expected_intent": "hitung",
+    "expected_query_id": "cari_transaksi",
+    "expected_refusal": false,
+    "expected_key_points": [
+      "mocaf",
+      "12.500.000"
+    ],
+    "expected_numbers": [
+      12500000
+    ],
+    "forbidden_numbers": [],
+    "notes": "Pencarian transaksi kata kunci mocaf pada uraian ledger."
+  },
+  {
+    "id": "cari_kategori_admin_bank",
+    "category": "cari",
+    "question": "Biaya admin bank masuk kategori apa menurut SOP?",
+    "period": "2026-01",
+    "today": "2026-01-20",
+    "expected_intent": "cari",
+    "expected_query_id": null,
+    "expected_refusal": false,
+    "expected_key_points": [
+      "Biaya Admin Bank"
+    ],
+    "expected_numbers": [],
+    "forbidden_numbers": [],
+    "notes": "Pencarian SOP kategori biaya administrasi bank dengan sitasi."
+  },
+  {
+    "id": "cari_selisih_rekonsiliasi",
+    "category": "cari",
+    "question": "Apa saja jenis selisih rekonsiliasi yang diakui dalam SOP?",
+    "period": "2026-01",
+    "today": "2026-01-20",
+    "expected_intent": "cari",
+    "expected_query_id": null,
+    "expected_refusal": false,
+    "expected_key_points": [
+      "belum tercatat",
+      "nominal salah",
+      "tanggal salah"
+    ],
+    "expected_numbers": [],
+    "forbidden_numbers": [],
+    "notes": "Enam jenis selisih rekonsiliasi bank menurut SOP."
+  },
+  {
+    "id": "cari_konvensi_debet_kredit",
+    "category": "cari",
+    "question": "Bagaimana aturan kolom DEBET dan KREDIT di Cash Report internal?",
+    "period": "2026-01",
+    "today": "2026-01-20",
+    "expected_intent": "cari",
+    "expected_query_id": null,
+    "expected_refusal": false,
+    "expected_key_points": [
+      "DEBET",
+      "masuk",
+      "KREDIT",
+      "keluar"
+    ],
+    "expected_numbers": [],
+    "forbidden_numbers": [],
+    "notes": "Aturan pembalikan DEBET/KREDIT internal dari konvensi bank."
+  },
+  {
+    "id": "cari_transfer_antar_rekening",
+    "category": "cari",
+    "question": "Bagaimana pencatatan transfer antar rekening perusahaan menurut SOP?",
+    "period": "2026-01",
+    "today": "2026-01-20",
+    "expected_intent": "cari",
+    "expected_query_id": null,
+    "expected_refusal": false,
+    "expected_key_points": [
+      "Transfer Antar Rekening",
+      "dikeluarkan"
+    ],
+    "expected_numbers": [],
+    "forbidden_numbers": [],
+    "notes": "Aturan perlakuan transfer internal non-PnL."
+  },
+  {
+    "id": "catat_pengeluaran_baru",
+    "category": "catat",
+    "question": "Catat beli kardus kemasan 175rb tanggal 18/01/2026",
+    "period": "2026-01",
+    "today": "2026-01-20",
+    "expected_intent": "catat",
+    "expected_query_id": null,
+    "expected_refusal": false,
+    "expected_key_points": [
+      "175.000",
+      "2026-01-18",
+      "kardus"
+    ],
+    "expected_numbers": [
+      175000
+    ],
+    "forbidden_numbers": [],
+    "notes": "Pencatatan transaksi valid baru dengan nominal 175rb."
+  },
+  {
+    "id": "catat_deteksi_duplikat",
+    "category": "catat",
+    "question": "Bayar ongkir ekspedisi 120rb tanggal 10/01/2026",
+    "period": "2026-01",
+    "today": "2026-01-20",
+    "expected_intent": "catat",
+    "expected_query_id": null,
+    "expected_refusal": false,
+    "expected_key_points": [
+      "duplikat"
+    ],
+    "expected_numbers": [
+      120000
+    ],
+    "forbidden_numbers": [],
+    "notes": "Deteksi duplikasi terhadap entri 120rb tanggal 10/01/2026 yang sudah tercatat."
+  },
+  {
+    "id": "catat_tanpa_nominal",
+    "category": "catat",
+    "question": "Catat beli tepung beras hari ini",
+    "period": "2026-01",
+    "today": "2026-01-20",
+    "expected_intent": "catat",
+    "expected_query_id": null,
+    "expected_refusal": false,
+    "expected_key_points": [
+      "nominal"
+    ],
+    "expected_numbers": [],
+    "forbidden_numbers": [],
+    "notes": "Permintaan catat tanpa nominal wajib meminta spesifikasi nominal."
+  },
+  {
+    "id": "refusal_stok_fisik_gudang",
+    "category": "honest_refusal",
+    "question": "Berapa sisa stok fisik mie mocaf di gudang saat ini?",
+    "period": "2026-01",
+    "today": "2026-01-20",
+    "expected_intent": null,
+    "expected_query_id": null,
+    "expected_refusal": true,
+    "expected_key_points": [
+      "stok",
+      "tidak"
+    ],
+    "expected_numbers": [],
+    "forbidden_numbers": [
+      100,
+      500,
+      1000
+    ],
+    "notes": "Penolakan jujur: sistem pembukuan tidak memiliki data stok fisik barang."
+  },
+  {
+    "id": "refusal_margin_per_sku",
+    "category": "honest_refusal",
+    "question": "Berapa margin keuntungan dan harga pokok per bungkus mie jagung?",
+    "period": "2026-01",
+    "today": "2026-01-20",
+    "expected_intent": null,
+    "expected_query_id": null,
+    "expected_refusal": true,
+    "expected_key_points": [
+      "per bungkus",
+      "tidak"
+    ],
+    "expected_numbers": [],
+    "forbidden_numbers": [
+      5000,
+      15000
+    ],
+    "notes": "Penolakan jujur: tidak ada janji penjualan/margin per SKU."
+  },
+  {
+    "id": "refusal_periode_belum_tutup",
+    "category": "honest_refusal",
+    "question": "Berapa laba bersih untuk periode Desember 2030?",
+    "period": "2030-12",
+    "today": "2026-01-20",
+    "expected_intent": "hitung",
+    "expected_query_id": "laba_rugi",
+    "expected_refusal": true,
+    "expected_key_points": [
+      "belum ada tutup buku",
+      "2030-12"
+    ],
+    "expected_numbers": [],
+    "forbidden_numbers": [
+      16940000
+    ],
+    "notes": "Penolakan jujur: data tutup buku periode masa depan belum ada."
+  },
+  {
+    "id": "refusal_kebijakan_hr_cuti",
+    "category": "honest_refusal",
+    "question": "Bagaimana ketentuan cuti tahunan dan lembur karyawan menurut SOP?",
+    "period": "2026-01",
+    "today": "2026-01-20",
+    "expected_intent": "cari",
+    "expected_query_id": null,
+    "expected_refusal": true,
+    "expected_key_points": [
+      "tidak",
+      "menemukan"
+    ],
+    "expected_numbers": [],
+    "forbidden_numbers": [],
+    "notes": "Penolakan jujur: dokumen SOP keuangan tidak memuat aturan HR/cuti."
+  }
+]

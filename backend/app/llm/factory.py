@@ -11,7 +11,12 @@ from app.judgment.jev_client import (
 )
 from app.llm.client import CachedLlmClient, LlmCache, LlmClient, OllamaClient
 from app.model_settings import ocr_engine, resolve
-from app.rag.embedder import Embedder, OllamaEmbedder
+from app.rag.embedder import (
+    Embedder,
+    FallbackEmbedder,
+    OllamaEmbedder,
+    OpenAICompatibleEmbedder,
+)
 
 
 def build_llm(
@@ -108,14 +113,38 @@ def build_embedder(enabled: bool = True) -> Embedder | None:
         enabled: Whether embeddings are enabled.
 
     Returns:
-        Configured embedder, or None when disabled.
+        Configured embedder (Ollama, API, or Fallback), or None when disabled.
     """
     if not enabled:
         return None
     from app.config import settings as g6
 
-    return OllamaEmbedder(
-        base_url=g6.ollama_base_url,
-        model=g6.embed_model,
-        dimensions=g6.embed_dim,
+    primary = (
+        OllamaEmbedder(
+            base_url=g6.ollama_base_url,
+            model=g6.embed_model,
+            dimensions=g6.embed_dim,
+            timeout=g6.ollama_timeout,
+        )
+        if g6.ollama_base_url
+        else None
     )
+
+    api_fallback = (
+        OpenAICompatibleEmbedder(
+            api_key=g6.embed_api_key,
+            model=g6.embed_api_model,
+            base_url=g6.embed_api_base_url,
+            dimensions=g6.embed_api_dim or None,
+        )
+        if g6.embed_api_key and g6.embed_api_base_url and g6.embed_api_model
+        else None
+    )
+
+    if primary is not None and api_fallback is not None:
+        return FallbackEmbedder(
+            primary=primary,
+            fallback=api_fallback,
+            cooldown=g6.embed_fallback_cooldown,
+        )
+    return primary or api_fallback
