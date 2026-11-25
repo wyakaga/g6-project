@@ -3,6 +3,7 @@ from __future__ import annotations
 from langgraph.runtime import Runtime
 
 from app.domain import Issue
+from app.rag.embedder import embed_texts
 
 from ..context import IngestContext
 from ..state import IngestState, PolicyChunk
@@ -34,7 +35,9 @@ def embed_policy(state: IngestState, runtime: Runtime[IngestContext]) -> dict:
         "embed_policy", n_chunks=len(chunks), model=embedder.name
     ) as span:
         try:
-            vectors = embedder.embed([chunk_text_for_embedding(c) for c in chunks])
+            vectors, used_model = embed_texts(
+                embedder, [chunk_text_for_embedding(c) for c in chunks]
+            )
         except Exception as error:
             span.set_attribute("ctb.error_class", type(error).__name__)
             return {
@@ -46,8 +49,9 @@ def embed_policy(state: IngestState, runtime: Runtime[IngestContext]) -> dict:
                     )
                 ]
             }
+        span.set_attribute("ctb.embed_model", used_model)
         embedded = [
-            PolicyChunk(**{**c, "embedding": v, "embed_model": embedder.name})
+            PolicyChunk(**{**c, "embedding": v, "embed_model": used_model})
             for c, v in zip(chunks, vectors)
         ]
         span.set_attribute("ctb.dimensions", len(vectors[0]) if vectors else 0)

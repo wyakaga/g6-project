@@ -28,7 +28,7 @@ Non-negotiable rules for every model call and every number the system emits. Sou
 One entry point, three ways to answer, intent routed by Jev:
 
 - **Hitung:** a whitelisted `query_id` runs parameterized SQL. Zero embeddings involved.
-- **Cari dokumen:** vector search over embedded text, and the answer must carry a citation.
+- **Cari dokumen:** vector search over embedded text, and the answer must carry a citation. Primary embedder is local Ollama (bge-m3) with automatic runtime fallback to an OpenAI-compatible API embedder when Ollama is unreachable.
 - **Catat:** parse, pass the gates, dedupe, then write to the ledger with `source=chat` and the original message kept as evidence.
 
 Knowledge base rule, one sentence: numbers never become embeddings, and text never becomes a source of numbers. The ledger is not embedded; documents, PIC notes, and policies are. Judgments are stored for audit and evaluation, not for retrieval.

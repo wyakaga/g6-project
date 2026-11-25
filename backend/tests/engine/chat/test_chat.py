@@ -130,6 +130,46 @@ def test_cari_returns_cited_answer(px, closed, scripted_llm):
     assert out["citations"] and "Sumber:" in out["answer"]
 
 
+def test_cari_embedder_failure_returns_graceful_issue(px, closed, scripted_llm):
+    class BrokenEmbedder:
+        name = "broken"
+
+        def embed(self, texts):
+            raise RuntimeError("Embedder service unreachable")
+
+    out = ask(
+        "biaya admin bank masuk kategori apa?",
+        px=px,
+        store=closed,
+        llm=scripted_llm,
+        embedder=BrokenEmbedder(),
+        today=TODAY,
+    )
+    assert out["intent"] == "cari"
+    assert "gagal dijalankan" in out["answer"]
+    assert any(i["code"] == "embedding_failed" for i in out.get("issues", []))
+
+
+def test_cari_mismatched_model_returns_guidance(px, closed, scripted_llm):
+    class OtherModelEmbedder:
+        name = "api:different-model"
+
+        def embed(self, texts):
+            return [[0.1] * 128]
+
+    out = ask(
+        "biaya admin bank masuk kategori apa?",
+        px=px,
+        store=closed,
+        llm=scripted_llm,
+        embedder=OtherModelEmbedder(),
+        today=TODAY,
+    )
+    assert out["intent"] == "cari"
+    assert "diindeks menggunakan model" in out["answer"]
+    assert any(i["code"] == "embed_model_mismatch" for i in out.get("issues", []))
+
+
 def test_catat_stores_entry_and_flags_duplicate(px, closed, scripted_llm):
     first = ask(
         "beli kardus 85rb tanggal 15/01/2026",

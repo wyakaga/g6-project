@@ -37,7 +37,7 @@ Stack choices come from the Close-the-Books spec; versions are the newest stable
 - **Parsing:** pymupdf for PDF text layers, openpyxl 3.1.5 for xlsx, DeepSeek vision for receipt photos. No separate OCR library.
 - **Judgment:** Jev 1.14 with Clef fallback (identical API contract, switching is a base URL change).
 - **Language, tools, vision, narrative:** DeepSeek V4.1 Flash.
-- **Embedding:** bge-m3 served locally via Ollama.
+- **Embedding:** bge-m3 served locally via Ollama with automatic fallback to OpenAI-compatible API embedder for SOP/policy RAG.
 - **Observability:** OpenTelemetry SDK writing to our own spans table plus a trace page (OTel GenAI semantic conventions). No Langfuse for v1.
 - **Eval:** pytest 9 + our own harness (golden set of 12 monthly scenarios).
 - **Auth:** session cookie + argon2, two roles (data steward, reviewer), single tenant.

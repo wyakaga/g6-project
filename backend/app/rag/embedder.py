@@ -6,11 +6,18 @@ import hashlib
 import json
 import math
 import re
+import threading
+import time
+import urllib.error
 import urllib.request
 from array import array
-from typing import Protocol
+from typing import Any, Protocol
 
 DEFAULT_EMBED_MODEL = "bge-m3"
+
+
+class EmbedderError(RuntimeError):
+    """Raised when an embedding provider fails."""
 
 
 class Embedder(Protocol):
@@ -44,6 +51,7 @@ class OllamaEmbedder:
         base_url: str = "http://localhost:11434",
         model: str = DEFAULT_EMBED_MODEL,
         dimensions: int = 1024,
+        timeout: float = 3.0,
     ) -> None:
         """Initialize the embedder.
 
@@ -51,10 +59,12 @@ class OllamaEmbedder:
             base_url: Ollama base URL.
             model: Ollama embedding model name.
             dimensions: Expected vector dimension.
+            timeout: HTTP request timeout in seconds.
         """
         self.name = model
         self.base_url = base_url.rstrip("/")
         self.dimensions = dimensions
+        self.timeout = timeout
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         """Embed texts through Ollama.
@@ -66,7 +76,7 @@ class OllamaEmbedder:
             Normalized vectors.
 
         Raises:
-            RuntimeError: If Ollama returns a vector with the wrong dimension.
+            EmbedderError: If Ollama fails, times out, or returns wrong dimension.
         """
         vectors: list[list[float]] = []
         for text in texts:
@@ -75,15 +85,132 @@ class OllamaEmbedder:
                 data=json.dumps({"model": self.name, "prompt": text}).encode(),
                 headers={"Content-Type": "application/json"},
             )
-            with urllib.request.urlopen(request, timeout=60) as response:
-                payload = json.load(response)
+            try:
+                with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                    payload = json.load(response)
+            except Exception as error:
+                raise EmbedderError(f"Ollama embedding failed: {error}") from error
+
             vector = [float(value) for value in payload.get("embedding", [])]
             if len(vector) != self.dimensions:
-                raise RuntimeError(
+                raise EmbedderError(
                     f"embedding dimension {len(vector)} != {self.dimensions}"
                 )
             vectors.append(normalize(vector))
         return vectors
+
+
+class OpenAICompatibleEmbedder:
+    """Embedder targeting OpenAI-compatible /v1/embeddings endpoints."""
+
+    def __init__(
+        self,
+        api_key: str,
+        model: str,
+        base_url: str,
+        dimensions: int | None = None,
+        timeout: float = 30.0,
+    ) -> None:
+        self.name = f"api:{model}"
+        self.model = model
+        self.base_url = base_url.rstrip("/")
+        self.api_key = api_key
+        self.dimensions = dimensions if dimensions and dimensions > 0 else None
+        self.timeout = timeout
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        if not texts:
+            return []
+        url = (
+            f"{self.base_url}/embeddings"
+            if not self.base_url.endswith("/embeddings")
+            else self.base_url
+        )
+        body: dict[str, Any] = {"model": self.model, "input": texts}
+        if self.dimensions is not None:
+            body["dimensions"] = self.dimensions
+
+        request = urllib.request.Request(
+            url,
+            data=json.dumps(body).encode(),
+            headers={
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": "application/json",
+            },
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                payload = json.load(response)
+        except Exception as error:
+            raise EmbedderError(f"API embedder request failed: {error}") from error
+
+        data = payload.get("data", [])
+        if not data or not isinstance(data, list):
+            raise EmbedderError("API embedder returned empty or invalid data payload")
+
+        sorted_items = sorted(data, key=lambda item: item.get("index", 0))
+        vectors: list[list[float]] = []
+        for item in sorted_items:
+            raw = [float(v) for v in item.get("embedding", [])]
+            if self.dimensions is not None and len(raw) != self.dimensions:
+                raise EmbedderError(
+                    f"embedding dimension {len(raw)} != {self.dimensions}"
+                )
+            vectors.append(normalize(raw))
+        return vectors
+
+
+class FallbackEmbedder:
+    """Tries primary embedder first, falling back to secondary on error with cooldown."""
+
+    def __init__(
+        self,
+        primary: Embedder,
+        fallback: Embedder,
+        cooldown: float = 60.0,
+    ) -> None:
+        self.primary = primary
+        self.fallback = fallback
+        self.cooldown = cooldown
+        self._cooldown_until: float = 0.0
+        self._lock = threading.Lock()
+
+    @property
+    def name(self) -> str:
+        with self._lock:
+            if time.monotonic() < self._cooldown_until:
+                return self.fallback.name
+            return self.primary.name
+
+    def embed_with_model(self, texts: list[str]) -> tuple[list[list[float]], str]:
+        with self._lock:
+            in_cooldown = time.monotonic() < self._cooldown_until
+
+        if in_cooldown:
+            return self.fallback.embed(texts), self.fallback.name
+
+        try:
+            return self.primary.embed(texts), self.primary.name
+        except Exception as primary_error:
+            with self._lock:
+                self._cooldown_until = time.monotonic() + self.cooldown
+            try:
+                return self.fallback.embed(texts), self.fallback.name
+            except Exception as fallback_error:
+                raise EmbedderError(
+                    f"Both primary ({primary_error}) and fallback ({fallback_error}) embedders failed"
+                ) from fallback_error
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        vectors, _ = self.embed_with_model(texts)
+        return vectors
+
+
+def embed_texts(embedder: Embedder, texts: list[str]) -> tuple[list[list[float]], str]:
+    """Embed texts and return (vectors, embed_model_name)."""
+    if hasattr(embedder, "embed_with_model"):
+        return getattr(embedder, "embed_with_model")(texts)
+    return embedder.embed(texts), getattr(embedder, "name", "unknown")
 
 
 class HashingEmbedder:

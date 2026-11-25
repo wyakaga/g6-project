@@ -64,7 +64,8 @@ def encrypt(value: str) -> str:
     Returns:
         The Fernet token as text.
     """
-    return cipher().encrypt(value.encode()).decode()
+    token: bytes = cipher().encrypt(value.encode())
+    return token.decode()
 
 
 def decrypt(value: str) -> str | None:
@@ -77,7 +78,8 @@ def decrypt(value: str) -> str | None:
         The plaintext key, or None when the token cannot be read.
     """
     try:
-        return cipher().decrypt(value.encode()).decode()
+        decrypted: bytes = cipher().decrypt(value.encode())
+        return decrypted.decode()
     except (InvalidToken, ValueError):
         return None
 

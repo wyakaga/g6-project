@@ -53,6 +53,14 @@ class Settings(BaseSettings):
         default="http://localhost:11434",
         description="Base URL for local Ollama embedding service",
     )
+    ollama_timeout: float = Field(
+        default=3.0,
+        description="Timeout in seconds for Ollama embedding calls",
+    )
+    embed_fallback_cooldown: float = Field(
+        default=60.0,
+        description="Cooldown in seconds before retrying Ollama after failure",
+    )
     embed_model: str = Field(
         default="bge-m3",
         description="Embedding model served by the local Ollama instance",
@@ -60,6 +68,22 @@ class Settings(BaseSettings):
     embed_dim: int = Field(
         default=1024,
         description="Embedding vector dimension expected from the embedding model",
+    )
+    embed_api_key: str = Field(
+        default="",
+        description="API key for fallback OpenAI-compatible embedding service",
+    )
+    embed_api_base_url: str = Field(
+        default="",
+        description="Base URL for fallback OpenAI-compatible embedding service",
+    )
+    embed_api_model: str = Field(
+        default="",
+        description="Model name for fallback OpenAI-compatible embedding service",
+    )
+    embed_api_dim: int = Field(
+        default=0,
+        description="Vector dimension for API embedder (0 = unconstrained)",
     )
     deepseek_base_url: str = Field(
         default="https://api.deepseek.com/v1",

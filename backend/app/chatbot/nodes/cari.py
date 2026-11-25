@@ -4,7 +4,7 @@ from langgraph.runtime import Runtime
 
 from app.ledger.repository import rows
 from app.domain import Issue
-from app.rag.embedder import cosine, from_blob
+from app.rag.embedder import cosine, embed_texts, from_blob
 from app.llm.client import traced_complete
 
 from ..context import ChatContext
@@ -19,16 +19,25 @@ PROMPT = (
 )
 
 
-def search(store, embedder, question: str, k: int = TOP_K) -> list[tuple[float, dict]]:
+def search(
+    store, embedder, question: str, k: int = TOP_K
+) -> tuple[list[tuple[float, dict]], str | None]:
+    vectors, used_model = embed_texts(embedder, [question])
+    query = vectors[0]
     chunks = rows(
         store,
         """SELECT doc_id, ord, title, section, text, embedding FROM policy_chunks
                             WHERE embedding IS NOT NULL AND embed_model = ?""",
-        (embedder.name,),
+        (used_model,),
     )
     if not chunks:
-        return []
-    query = embedder.embed([question])[0]
+        other = rows(
+            store,
+            "SELECT DISTINCT embed_model FROM policy_chunks WHERE embedding IS NOT NULL LIMIT 3",
+        )
+        mismatched = other[0]["embed_model"] if other else None
+        return [], mismatched
+
     best: dict[tuple, tuple[float, dict]] = {}
     for c in chunks:
         score = cosine(query, from_blob(c["embedding"]))
@@ -47,7 +56,7 @@ def search(store, embedder, question: str, k: int = TOP_K) -> list[tuple[float, 
         ]
         text = "\n".join(p["text"] for p in sorted(parts, key=lambda p: p["ord"]))
         expanded.append((score, {**c, "text": text}))
-    return expanded
+    return expanded, None
 
 
 def cari(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
@@ -64,8 +73,39 @@ def cari(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
             ],
         }
     with ctx.px.tool("retrieve", k=TOP_K) as span:
-        hits = search(ctx.store, ctx.embedder, state["message"])
-        span.set_attribute("ctb.n_hits", len(hits))
+        try:
+            hits, mismatched_model = search(ctx.store, ctx.embedder, state["message"])
+            span.set_attribute("ctb.n_hits", len(hits))
+        except Exception as error:
+            span.set_attribute("ctb.error_class", type(error).__name__)
+            return {
+                "answer": "Pencarian dokumen SOP gagal dijalankan karena layanan embedding tidak dapat dihubungi saat ini.",
+                "issues": [
+                    Issue(
+                        doc_id=None,
+                        code="embedding_failed",
+                        message=f"chat search embedding error: {error}",
+                    )
+                ],
+            }
+
+    if mismatched_model:
+        return {
+            "answer": (
+                f"Dokumen SOP sebelumnya diindeks menggunakan model '{mismatched_model}', "
+                f"sedangkan pencarian saat ini menggunakan model '{getattr(ctx.embedder, 'name', '')}'. "
+                "Silakan unggah dan ingest ulang dokumen SOP agar indeks sesuai."
+            ),
+            "citations": [],
+            "issues": [
+                Issue(
+                    doc_id=None,
+                    code="embed_model_mismatch",
+                    message=f"indexed with {mismatched_model}, searched with {getattr(ctx.embedder, 'name', '')}",
+                )
+            ],
+        }
+
     if not hits:
         return {
             "answer": "Saya tidak menemukan bagian SOP atau Q&A yang membahas hal itu.",
