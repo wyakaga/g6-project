@@ -183,7 +183,7 @@ def check_evidences(state: IngestState) -> list[Issue]:
     return issues
 
 
-BANK_ACCOUNTS = {"BRI", "BNI", "Bank Jago"}
+BANK_ACCOUNTS = {"BRI", "BNI", "Bank Jago", "Bank Nusantara", "Bank Swadaya"}
 
 
 def check_statement_coverage(state: IngestState) -> list[Issue]:

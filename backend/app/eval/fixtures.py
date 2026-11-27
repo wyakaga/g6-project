@@ -46,7 +46,7 @@ def build_eval_store(
     transactions: list[Transaction] = [
         Transaction(
             id="tx_rev_1",
-            account="BRI",
+            account="Bank Nusantara",
             date="2026-01-03",
             direction="in",
             amount=25_000_000,
@@ -63,7 +63,7 @@ def build_eval_store(
         ),
         Transaction(
             id="tx_rev_2",
-            account="BNI",
+            account="Bank Swadaya",
             date="2026-01-12",
             direction="in",
             amount=18_000_000,
@@ -80,7 +80,7 @@ def build_eval_store(
         ),
         Transaction(
             id="tx_cogs_1",
-            account="BRI",
+            account="Bank Nusantara",
             date="2026-01-05",
             direction="out",
             amount=12_500_000,
@@ -97,7 +97,7 @@ def build_eval_store(
         ),
         Transaction(
             id="tx_cogs_2",
-            account="BNI",
+            account="Bank Swadaya",
             date="2026-01-15",
             direction="out",
             amount=4_200_000,
@@ -114,7 +114,7 @@ def build_eval_store(
         ),
         Transaction(
             id="tx_opex_1",
-            account="BRI",
+            account="Bank Nusantara",
             date="2026-01-08",
             direction="out",
             amount=6_500_000,
@@ -182,11 +182,11 @@ def build_eval_store(
         ),
         Transaction(
             id="tx_oth_inc",
-            account="BRI",
+            account="Bank Nusantara",
             date="2026-01-31",
             direction="in",
             amount=35_000,
-            description="Bunga jasa giro BRI",
+            description="Bunga jasa giro Bank Nusantara",
             notes=["bunga"],
             bank_line_id="bl_6",
             book_entry_ids=["be_9"],
@@ -199,11 +199,11 @@ def build_eval_store(
         ),
         Transaction(
             id="tx_oth_exp",
-            account="BRI",
+            account="Bank Nusantara",
             date="2026-01-31",
             direction="out",
             amount=25_000,
-            description="Biaya administrasi bulanan BRI",
+            description="Biaya administrasi bulanan Bank Nusantara",
             notes=["admin bank"],
             bank_line_id="bl_7",
             book_entry_ids=["be_10"],
@@ -216,7 +216,7 @@ def build_eval_store(
         ),
         Transaction(
             id="tx_tax",
-            account="BRI",
+            account="Bank Nusantara",
             date="2026-01-20",
             direction="out",
             amount=500_000,
@@ -234,7 +234,7 @@ def build_eval_store(
         # Non-PnL capex
         Transaction(
             id="tx_capex_1",
-            account="BRI",
+            account="Bank Nusantara",
             date="2026-01-14",
             direction="out",
             amount=7_500_000,
@@ -249,14 +249,14 @@ def build_eval_store(
             category_source="rule",
             reason="aset",
         ),
-        # Internal transfers (BNI -> BRI)
+        # Internal transfers (Bank Swadaya -> Bank Nusantara)
         Transaction(
             id="tx_trf_out",
-            account="BNI",
+            account="Bank Swadaya",
             date="2026-01-16",
             direction="out",
             amount=5_000_000,
-            description="Transfer dana internal BNI ke BRI",
+            description="Transfer dana internal Bank Swadaya ke Bank Nusantara",
             notes=["transfer antar rekening"],
             bank_line_id="bl_10",
             book_entry_ids=["be_13"],
@@ -269,11 +269,11 @@ def build_eval_store(
         ),
         Transaction(
             id="tx_trf_in",
-            account="BRI",
+            account="Bank Nusantara",
             date="2026-01-16",
             direction="in",
             amount=5_000_000,
-            description="Terima transfer dana internal dari BNI",
+            description="Terima transfer dana internal dari Bank Swadaya",
             notes=["transfer antar rekening"],
             bank_line_id="bl_11",
             book_entry_ids=["be_14"],
@@ -358,7 +358,7 @@ def build_eval_store(
             "D. Transfer Antar Rekening",
             4,
             (
-                "Perpindahan dana antar rekening milik perusahaan (BNI, BRI, Kas Operasional) dikategorikan sebagai "
+                "Perpindahan dana antar rekening milik perusahaan (Bank Swadaya, Bank Nusantara, Kas Operasional) dikategorikan sebagai "
                 "Transfer Antar Rekening. Transaksi ini dikecualikan dari perhitungan pendapatan dan biaya, "
                 "sehingga tidak mempengaruhi laba bersih (net profit)."
             ),

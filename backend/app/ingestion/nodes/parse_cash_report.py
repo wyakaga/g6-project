@@ -40,7 +40,12 @@ def cell_date(value) -> str | None:
         return value.isoformat()
     if not isinstance(value, str):
         return None
-    match = TEXT_DATE_RE.match(value)
+    cleaned = value.strip()
+    try:
+        return date.fromisoformat(cleaned).isoformat()
+    except ValueError:
+        pass
+    match = TEXT_DATE_RE.match(cleaned)
     if not match:
         return None
     month = next(

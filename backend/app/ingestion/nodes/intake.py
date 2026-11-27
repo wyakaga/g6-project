@@ -46,6 +46,8 @@ BANK_NAME_PATTERNS: tuple[tuple[str, Account], ...] = (
     (r"(?<![a-z])jago(?![a-z])", "Bank Jago"),
     (r"(?<![a-z])bri(?![a-z])", "BRI"),
     (r"(?<![a-z])bni(?![a-z])", "BNI"),
+    (r"(?<![a-z])(bank\s+)?nusantara(?![a-z])", "Bank Nusantara"),
+    (r"(?<![a-z])(bank\s+)?swadaya(?![a-z])", "Bank Swadaya"),
 )
 
 

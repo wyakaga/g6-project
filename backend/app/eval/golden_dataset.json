@@ -60,20 +60,20 @@
     "notes": "Daftar kategori pengeluaran terbesar."
   },
   {
-    "id": "hitung_rekening_bri",
+    "id": "hitung_rekening_nusantara",
     "category": "hitung",
-    "question": "Berapa total uang masuk dan keluar pada rekening BRI?",
+    "question": "Berapa total uang masuk dan keluar pada rekening Bank Nusantara?",
     "period": "2026-01",
     "today": "2026-01-20",
     "expected_intent": "hitung",
     "expected_query_id": "total_per_rekening",
     "expected_refusal": false,
     "expected_key_points": [
-      "BRI"
+      "Bank Nusantara"
     ],
     "expected_numbers": [],
     "forbidden_numbers": [],
-    "notes": "Rekap mutasi masuk dan keluar rekening BRI."
+    "notes": "Rekap mutasi masuk dan keluar rekening Bank Nusantara."
   },
   {
     "id": "hitung_cari_transaksi_mocaf",

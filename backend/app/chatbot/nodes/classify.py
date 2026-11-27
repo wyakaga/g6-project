@@ -60,15 +60,24 @@ JEV_QUESTIONS = [
 
 
 def keyword_intent(message: str) -> tuple[str, str | None, dict]:
-    if (
-        CATAT_WORDS.search(message)
-        and parse_amounts(message)
-        and not message.strip().endswith("?")
-    ):
+    kw_match = re.search(r"kata kunci\s+(\w+)", message, re.I)
+    if kw_match:
+        return "hitung", "cari_transaksi", {"kata_kunci": kw_match.group(1)}
+    if CATAT_WORDS.search(message) and not message.strip().endswith("?"):
         return "catat", None, {}
     if HITUNG_WORDS.search(message):
         if re.search(r"terbesar|paling banyak", message, re.I):
             return "hitung", "pengeluaran_terbesar", {}
+        if re.search(r"rekening", message, re.I):
+            rekening_match = re.search(
+                r"(?:rekening\s+)?(Bank\s+Nusantara|Bank\s+Swadaya|BRI|BNI|Bank\s+Jago|Kas\s+Operasional)",
+                message,
+                re.I,
+            )
+            params = {"rekening": rekening_match.group(1)} if rekening_match else {}
+            return "hitung", "total_per_rekening", params
+        if re.search(r"bahan baku", message, re.I):
+            return "hitung", "total_per_kategori", {"kategori": "Bahan Baku"}
         if re.search(r"laba|rugi|untung|pendapatan", message, re.I):
             return "hitung", "laba_rugi", {}
         return "hitung", "laba_rugi", {}

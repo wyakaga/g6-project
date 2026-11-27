@@ -1,7 +1,9 @@
 from __future__ import annotations
 from typing import Literal, NotRequired, TypedDict
 
-Account = Literal["BRI", "BNI", "Bank Jago", "Kas Operasional"]
+Account = Literal[
+    "BRI", "BNI", "Bank Jago", "Kas Operasional", "Bank Nusantara", "Bank Swadaya"
+]
 
 Direction = Literal["in", "out"]
 DocType = Literal["bukti", "mutasi", "cash_report", "policy"]
