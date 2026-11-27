@@ -1,0 +1,71 @@
+services:
+  - type: web
+    name: lokality-backend
+    runtime: docker
+    rootDir: backend
+    region: singapore
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: CTB_UI_PASSWORD
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: COOKIE_SAMESITE
+        value: "none"
+      - key: DEEPSEEK_API_KEY
+        sync: false
+      - key: DEEPSEEK_BASE_URL
+        value: https://api.deepseek.com/v1
+      - key: DEEPSEEK_MODEL
+        value: deepseek-v4.1-flash
+      - key: NETRA_API_KEY
+        sync: false
+      - key: NETRA_BASE_URL
+        value: https://api.netraruntime.com/v1
+      - key: NETRA_MODEL
+        value: deepseek/deepseek-v4.1-flash
+      - key: JEV_API_KEY
+        sync: false
+      - key: JEV_MODEL
+        value: jev-1.14.0
+      - key: JEV_URL
+        value: https://api.typesafe.ai/v1/systemone
+      - key: CLEF_API_KEY
+        sync: false
+      - key: CLEF_MODEL
+        sync: false
+      - key: CLEF_URL
+        sync: false
+      - key: PHOENIX_ENDPOINT
+        sync: false
+      - key: PHOENIX_PROJECT
+        value: close-the-books
+      - key: PHOENIX_USER
+        sync: false
+      - key: PHOENIX_PASSWORD
+        sync: false
+      - key: CTB_AUTH_DISABLED
+        value: "0"
+      - key: CTB_CHAT_DAILY_TOKENS
+        value: "100000"
+      - key: CTB_CHAT_WEEKLY_TOKENS
+        value: "600000"
+
+  - type: web
+    name: lokality-frontend
+    runtime: docker
+    rootDir: frontend
+    region: singapore
+    plan: free
+    envVars:
+      - key: NEXT_PUBLIC_API_URL
+        sync: false

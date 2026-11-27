@@ -29,7 +29,7 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     environment:
-      - DATABASE_URL=postgresql+asyncpg://lokality:lokality@db:5432/lokality
+      - DATABASE_URL=${DATABASE_URL:-postgresql+asyncpg://lokality:lokality@db:5432/lokality}
       - SECRET_KEY=insecure_local_dev_key_only_change_in_production
       - ENVIRONMENT=development
       - HOST=0.0.0.0

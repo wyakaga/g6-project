@@ -173,10 +173,16 @@ class JobRegistry:
 class AppContext:
     def __init__(self, settings) -> None:
         self.settings = settings
-        Path(settings.checkpoints_path).parent.mkdir(parents=True, exist_ok=True)
-        Path(settings.spans_path).parent.mkdir(parents=True, exist_ok=True)
-        Path(settings.packets_dir).mkdir(parents=True, exist_ok=True)
-        Path(settings.uploads_dir).mkdir(parents=True, exist_ok=True)
+        for p in (settings.checkpoints_path, settings.spans_path):
+            try:
+                Path(p).parent.mkdir(parents=True, exist_ok=True)
+            except OSError:
+                pass
+        for p in (settings.packets_dir, settings.uploads_dir):
+            try:
+                Path(p).mkdir(parents=True, exist_ok=True)
+            except OSError:
+                pass
         self.store = IngestStore(settings.db_path)
         ensure_schema(self.store)
         self.secret = session_secret(settings)

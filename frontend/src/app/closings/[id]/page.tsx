@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { EmptyState, ErrorState, LoadingState, PageHeader, Panel, Stat, StatusBadge } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, API_BASE } from "@/lib/api";
 import { angka, periode, rupiah, tanggal } from "@/lib/format";
 import type { ClosingDetail } from "@/lib/types";
 
@@ -144,7 +144,7 @@ export default function ClosingDetailPage() {
                   {data.packet.artifacts.map((artifact) => (
                     <a
                       key={artifact.name}
-                      href={`${process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000"}/api/v1/closings/${data.run_id}/packet/${artifact.name}`}
+                      href={`${API_BASE}/api/v1/closings/${data.run_id}/packet/${artifact.name}`}
                       className="rounded-control border border-border bg-surface-subtle px-2 py-1 text-text-secondary hover:text-ink"
                     >
                       {artifact.name}

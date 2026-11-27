@@ -1,9 +1,11 @@
 import asyncio
 from logging.config import fileConfig
+import ssl
+from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
-from sqlalchemy.ext.asyncio import async_engine_from_config
+from sqlalchemy.ext.asyncio import create_async_engine
 
 from alembic import context
 from app.config import settings
@@ -20,11 +22,42 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 
+def get_async_database_url_and_args(url: str) -> tuple[str, dict]:
+    """Normalize PostgreSQL URL for asyncpg and handle Neon SSL cleanly."""
+    parsed = urlparse(url)
+    scheme = parsed.scheme
+    if scheme in ("postgres", "postgresql"):
+        scheme = "postgresql+asyncpg"
+    elif "+asyncpg" not in scheme:
+        for s in ("+psycopg", "+psycopg2"):
+            scheme = scheme.replace(s, "")
+        scheme = "postgresql+asyncpg"
+
+    query_params = parse_qs(parsed.query)
+    connect_args: dict = {}
+
+    sslmode = query_params.pop("sslmode", None)
+    query_params.pop("channel_binding", None)
+
+    is_neon = "neon.tech" in (parsed.hostname or "")
+    if sslmode or is_neon:
+        ssl_ctx = ssl.create_default_context()
+        ssl_ctx.check_hostname = False
+        ssl_ctx.verify_mode = ssl.CERT_NONE
+        connect_args["ssl"] = ssl_ctx
+
+    new_query = urlencode(query_params, doseq=True)
+    clean_url = urlunparse(
+        (scheme, parsed.netloc, parsed.path, parsed.params, new_query, parsed.fragment)
+    )
+    return clean_url, connect_args
+
+
 def run_migrations_offline() -> None:
     """Run migrations in 'offline' mode."""
-    url = settings.database_url
+    clean_url, _ = get_async_database_url_and_args(settings.database_url)
     context.configure(
-        url=url,
+        url=clean_url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -44,12 +77,11 @@ def do_run_migrations(connection: Connection) -> None:
 
 async def run_async_migrations() -> None:
     """Run migrations in 'online' mode with async engine."""
-    configuration = config.get_section(config.config_ini_section, {})
-    configuration["sqlalchemy.url"] = settings.database_url
+    clean_url, connect_args = get_async_database_url_and_args(settings.database_url)
 
-    connectable = async_engine_from_config(
-        configuration,
-        prefix="sqlalchemy.",
+    connectable = create_async_engine(
+        clean_url,
+        connect_args=connect_args,
         poolclass=pool.NullPool,
     )
 

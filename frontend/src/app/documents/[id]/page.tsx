@@ -5,11 +5,9 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { EmptyState, ErrorState, LoadingState, PageHeader, Panel } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, API_BASE } from "@/lib/api";
 import { angka, rupiah, tanggal } from "@/lib/format";
 import type { DocumentDetail } from "@/lib/types";
-
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 
 export default function DocumentDetailPage() {
   const params = useParams<{ id: string }>();

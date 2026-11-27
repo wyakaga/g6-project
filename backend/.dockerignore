@@ -1,0 +1,36 @@
+# Environment and secret files
+.env
+.env.*
+*.env
+
+# Python build and cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+*.egg-info/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Confidential company data & test fixtures
+tests/fixtures/*
+!tests/fixtures/.gitkeep
+
+# Local data & sqlite stores
+data/*.db
+data/uploads/*
+data/packets/*
+data/.ui_secret
+
+# OS & Editor
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,24 @@
+# Environment files
+.env
+.env.*
+*.env
+
+# Dependencies & Build artifacts
+node_modules/
+.next/
+out/
+build/
+.turbo/
+*.tsbuildinfo
+
+# Logs & cache
+.npm
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# OS & Editor
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

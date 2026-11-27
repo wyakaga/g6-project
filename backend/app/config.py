@@ -1,6 +1,8 @@
 """Configuration management using Pydantic Settings."""
 
-from pydantic import Field
+from typing import Any
+
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -178,6 +180,14 @@ class Settings(BaseSettings):
         default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"],
         description="Allowed CORS origin domains",
     )
+    cookie_secure: bool | None = Field(
+        default=None,
+        description="Whether session cookies require HTTPS. If None, auto-detected from environment.",
+    )
+    cookie_samesite: str | None = Field(
+        default=None,
+        description="Session cookie SameSite policy ('lax', 'none', 'strict'). If None, auto-detected.",
+    )
     host: str = Field(
         default="127.0.0.1",
         description="Server bind host",
@@ -186,6 +196,22 @@ class Settings(BaseSettings):
         default=8000,
         description="Server bind port",
     )
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def assemble_cors_origins(cls, v: Any) -> list[str]:
+        if isinstance(v, str):
+            v = v.strip()
+            if v.startswith("[") and v.endswith("]"):
+                import json
+                try:
+                    return json.loads(v)
+                except Exception:
+                    pass
+            return [origin.strip() for origin in v.split(",") if origin.strip()]
+        if isinstance(v, (list, tuple)):
+            return list(v)
+        return ["http://localhost:3000", "http://127.0.0.1:3000"]
 
     @property
     def sync_database_url(self) -> str:
@@ -197,8 +223,8 @@ class Settings(BaseSettings):
         url = self.database_url
         for suffix in ("+asyncpg", "+psycopg", "+psycopg2"):
             url = url.replace(suffix, "")
-        if url.startswith("postgresql://"):
-            return url
+        if url.startswith("postgres://"):
+            url = "postgresql://" + url[len("postgres://"):]
         return url
 
 

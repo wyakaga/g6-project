@@ -23,6 +23,9 @@ def _statements(script: str) -> list[str]:
 
 def upgrade() -> None:
     """Create ingestion, closing, chat, and span tables."""
+    bind = op.get_bind()
+    if bind.dialect.name == "postgresql":
+        op.execute("CREATE EXTENSION IF NOT EXISTS vector")
     for statement in _statements(SCHEMA_POSTGRES):
         op.execute(statement)
     for statement in _statements(REPOSITORY_SCHEMA):

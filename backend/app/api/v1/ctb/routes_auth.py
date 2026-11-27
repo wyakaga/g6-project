@@ -11,12 +11,35 @@ from app.auth.users import authenticate
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
+def _cookie_params() -> dict:
+    from app.config import settings as g6_settings
+
+    is_prod = g6_settings.environment.lower() in ("production", "prod", "staging")
+    secure = (
+        g6_settings.cookie_secure
+        if g6_settings.cookie_secure is not None
+        else is_prod
+    )
+    samesite = (
+        g6_settings.cookie_samesite
+        if g6_settings.cookie_samesite is not None
+        else ("none" if is_prod else "lax")
+    )
+    return {
+        "httponly": True,
+        "secure": secure,
+        "samesite": samesite,
+        "path": "/",
+    }
+
+
 @router.post("/login")
 def login(
     body: LoginBody, response: Response, ctx: AppContext = Depends(get_ctx)
 ) -> dict:
     if ctx.settings.auth_disabled:
         return {"role": "reviewer", "auth_disabled": True}
+    cookie_opts = _cookie_params()
     if body.email:
         user = authenticate(ctx.store, body.email, body.password)
         if user is None:
@@ -25,10 +48,11 @@ def login(
         response.set_cookie(
             COOKIE,
             issue_cookie(ctx.settings, found),
-            httponly=True,
-            samesite="lax",
+            httponly=cookie_opts["httponly"],
+            secure=cookie_opts["secure"],
+            samesite=cookie_opts["samesite"],
             max_age=ctx.settings.session_hours * 3600,
-            path="/",
+            path=cookie_opts["path"],
         )
         return {"role": found, "auth_disabled": False, "email": user["email"]}
     found = role_for_password(body.password, ctx.settings)
@@ -37,17 +61,24 @@ def login(
     response.set_cookie(
         COOKIE,
         issue_cookie(ctx.settings, found),
-        httponly=True,
-        samesite="lax",
+        httponly=cookie_opts["httponly"],
+        secure=cookie_opts["secure"],
+        samesite=cookie_opts["samesite"],
         max_age=ctx.settings.session_hours * 3600,
-        path="/",
+        path=cookie_opts["path"],
     )
     return {"role": found, "auth_disabled": False}
 
 
 @router.post("/logout")
 def logout(response: Response) -> dict:
-    response.delete_cookie(COOKIE, path="/")
+    cookie_opts = _cookie_params()
+    response.delete_cookie(
+        COOKIE,
+        path=cookie_opts["path"],
+        secure=cookie_opts["secure"],
+        samesite=cookie_opts["samesite"],
+    )
     return {"ok": True}
 
 
