@@ -1,6 +1,6 @@
 import asyncio
-from logging.config import fileConfig
 import ssl
+from logging.config import fileConfig
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
 from sqlalchemy import pool
@@ -48,7 +48,14 @@ def get_async_database_url_and_args(url: str) -> tuple[str, dict]:
 
     new_query = urlencode(query_params, doseq=True)
     clean_url = urlunparse(
-        (scheme, parsed.netloc, parsed.path, parsed.params, new_query, parsed.fragment)
+        (
+            scheme,
+            parsed.netloc,
+            parsed.path,
+            parsed.params,
+            new_query,
+            parsed.fragment,
+        )
     )
     return clean_url, connect_args
 

@@ -182,11 +182,17 @@ class Settings(BaseSettings):
     )
     cookie_secure: bool | None = Field(
         default=None,
-        description="Whether session cookies require HTTPS. If None, auto-detected from environment.",
+        description=(
+            "Whether session cookies require HTTPS. If None, auto-detected from "
+            "environment."
+        ),
     )
     cookie_samesite: str | None = Field(
         default=None,
-        description="Session cookie SameSite policy ('lax', 'none', 'strict'). If None, auto-detected.",
+        description=(
+            "Session cookie SameSite policy ('lax', 'none', 'strict'). "
+            "If None, auto-detected."
+        ),
     )
     host: str = Field(
         default="127.0.0.1",
@@ -200,14 +206,24 @@ class Settings(BaseSettings):
     @field_validator("cors_origins", mode="before")
     @classmethod
     def assemble_cors_origins(cls, v: Any) -> list[str]:
+        """Parse CORS origins from comma-separated string or list.
+
+        Args:
+            v: Input origins value.
+
+        Returns:
+            List of allowed origin URLs.
+        """
         if isinstance(v, str):
             v = v.strip()
             if v.startswith("[") and v.endswith("]"):
                 import json
-                try:
-                    return json.loads(v)
-                except Exception:
-                    pass
+                from contextlib import suppress
+
+                with suppress(json.JSONDecodeError, ValueError):
+                    parsed = json.loads(v)
+                    if isinstance(parsed, list):
+                        return [str(item) for item in parsed]
             return [origin.strip() for origin in v.split(",") if origin.strip()]
         if isinstance(v, (list, tuple)):
             return list(v)

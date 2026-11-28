@@ -12,6 +12,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 def _cookie_params() -> dict:
+    """Return cookie security options based on environment and settings."""
     from app.config import settings as g6_settings
 
     is_prod = g6_settings.environment.lower() in ("production", "prod", "staging")
