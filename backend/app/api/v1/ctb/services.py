@@ -198,6 +198,32 @@ def document_graph(store: IngestStore) -> dict:
             if key in entry_index or key in line_index:
                 break
 
+    # Wikilink edges: the compiled wiki already stores outbound_links per page,
+    # so SOP documents that reference each other show up as a "wiki" relationship.
+    page_docs: dict[str, set[str]] = {}
+    try:
+        wiki_rows = rows(store, "SELECT slug, source_doc_ids, outbound_links FROM wiki_pages")
+    except Exception:  # noqa: BLE001
+        wiki_rows = []
+    for row in wiki_rows:
+        try:
+            doc_ids = json.loads(row.get("source_doc_ids") or "[]")
+        except json.JSONDecodeError:
+            doc_ids = []
+        if isinstance(doc_ids, list):
+            page_docs[row["slug"]] = {str(item) for item in doc_ids}
+    for row in wiki_rows:
+        try:
+            targets = json.loads(row.get("outbound_links") or "[]")
+        except json.JSONDecodeError:
+            targets = []
+        if not isinstance(targets, list):
+            continue
+        for source_doc in page_docs.get(row["slug"], set()):
+            for target_slug in targets:
+                for target_doc in page_docs.get(str(target_slug), set()):
+                    add_edge(source_doc, target_doc, "wiki")
+
     for edge in edges.values():
         nodes[edge["source"]]["degree"] += 1
         nodes[edge["target"]]["degree"] += 1
