@@ -205,7 +205,14 @@ export default function TracePage() {
       {totals ? (
         <div className="grid gap-3 md:grid-cols-4">
           <Stat label="Durasi" value={durasi(totals.duration_ms)} />
-          <Stat label="LLM calls" value={angka(totals.llm_calls)} />
+          <Stat
+            label="LLM calls"
+            value={
+              totals.cache_hits
+                ? `${angka(totals.llm_calls)} (${angka(totals.cache_hits)} cache)`
+                : angka(totals.llm_calls)
+            }
+          />
           <Stat
             label="Token masuk / keluar"
             value={`${angka(totals.tokens_in)} / ${angka(totals.tokens_out)}`}
@@ -280,9 +287,15 @@ export default function TracePage() {
                           {durasi(span.duration_ms)}
                         </td>
                         <td className="px-3 py-1.5 text-right tabular-nums">
-                          {angka(
-                            Number(span.attributes["llm.token_count.prompt"] ?? 0) +
-                              Number(span.attributes["llm.token_count.completion"] ?? 0),
+                          {span.attributes["ctb.cache_hit"] ? (
+                            <span className="rounded bg-surface-subtle px-1.5 py-0.5 text-[10px] text-text-secondary">
+                              cache
+                            </span>
+                          ) : (
+                            angka(
+                              Number(span.attributes["llm.token_count.prompt"] ?? 0) +
+                                Number(span.attributes["llm.token_count.completion"] ?? 0),
+                            )
                           )}
                         </td>
                         <td className="px-3 py-1.5">{span.status}</td>

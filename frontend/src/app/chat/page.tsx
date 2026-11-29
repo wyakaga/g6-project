@@ -240,7 +240,7 @@ export default function ChatPage() {
                       ) : null}
                     </div>
                     <span className="mt-1 text-[10px] text-text-secondary">
-                      {message.role === "user" ? "Anda" : "Asisten"}
+                      {message.role === "user" ? "Anda" : "Loka"}
                       {message.tokens_in + message.tokens_out
                         ? ` · ${angka(message.tokens_in + message.tokens_out)} token`
                         : ""}

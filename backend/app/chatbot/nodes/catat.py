@@ -20,6 +20,7 @@ from app.ingestion.store import now
 from app.llm.client import parse_json, traced_complete
 
 from ..context import ChatContext
+from ..persona import NAME, greeting_answer
 from ..parsing import parse_amounts, parse_date
 from ..state import ChatState
 
@@ -229,8 +230,21 @@ def catat(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
 
 
 def lainnya(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
+    intro = greeting_answer(state.get("message", ""))
+    if intro:
+        return {
+            "answer": intro,
+            "retrieved_context": [
+                {
+                    "source_type": "persona",
+                    "label": f"persona:{NAME.lower()}",
+                    "content": "Perkenalan asisten tutup buku Lokality.",
+                    "metadata": {"assistant": NAME},
+                }
+            ],
+        }
     return {
-        "answer": "Saya bisa membantu: (1) menghitung angka pembukuan, misalnya 'berapa laba bersih Januari?', "
+        "answer": f"Saya {NAME}. Saya bisa membantu: (1) menghitung angka pembukuan, misalnya 'berapa laba bersih Januari?', "
         "(2) mencari aturan di SOP/Q&A, misalnya 'biaya admin bank masuk kategori apa?', "
         "(3) mencatat transaksi, misalnya 'beli mocaf 25kg 325rb hari ini'.",
         "retrieved_context": [

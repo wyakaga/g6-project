@@ -9,10 +9,12 @@ from app.domain import Issue
 from app.llm.client import traced_complete
 
 from ..context import ChatContext
+from ..persona import PERSONA
 from ..queries import run_query
 from ..state import ChatState
 
 PROMPT = (
+    PERSONA + "\n\n"
     "Jawab pertanyaan pengguna dalam bahasa Indonesia, singkat (maksimal 3 kalimat), HANYA memakai angka dari JSON "
     "hasil query. Tulis rupiah lengkap seperti Rp4.125.000. Jangan menghitung angka baru. Jika JSON berisi 'error', "
     "jelaskan bahwa datanya belum tersedia.\n\nPertanyaan: {question}\n\nHasil query:\n{facts}"

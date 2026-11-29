@@ -89,6 +89,7 @@ export interface RunStat {
   issues?: number;
   duration_ms: number | null;
   llm_calls: number;
+  cache_hits?: number;
   tokens_in: number;
   tokens_cached: number;
   tokens_out: number;
