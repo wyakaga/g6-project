@@ -165,6 +165,14 @@ def classify(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
             )
     if intent == "hitung" and query_id is None:
         query_id = "laba_rugi"
+    # A free-text query routed without any keyword (e.g. an off-topic question that
+    # looks like a search) would otherwise answer "kata kunci kosong". Send it to the
+    # refusal path instead so the bot states its scope honestly.
+    if intent in ("hitung", "cari") and query_id in FREE_PARAM_QUERIES:
+        keyword = str((params or {}).get("q") or (params or {}).get("keyword") or "").strip()
+        if not keyword:
+            intent = "lainnya"
+            query_id = None
     return {
         "intent": intent,
         "query_id": query_id,
