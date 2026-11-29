@@ -26,9 +26,11 @@ PROMPT = (
 )
 # Domains the system holds no data for. Checked before the model is asked, so an
 # off-topic question cannot be dressed up as a query or a note.
+# Only domains with no data at all. HR policy questions stay on the SOP path so
+# retrieval can answer "tidak diatur dalam SOP" with citations.
 OUT_OF_SCOPE_WORDS = re.compile(
-    r"\b(stok|stock|gudang|inventaris|persediaan|produksi|resep|bom|sku|"
-    r"cuti|absensi|absen|rekrutmen|payroll|kepegawaian|hrd)\b",
+    r"\b(stok|stock|gudang|inventaris|persediaan|produksi|resep|bom|sku|bungkus)\b|"
+    r"\b(harga pokok|margin)\s+(per|tiap)\b",
     re.I,
 )
 CATAT_WORDS = re.compile(
@@ -179,8 +181,8 @@ def classify(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
     # A free-text query routed without any keyword (e.g. an off-topic question that
     # looks like a search) would otherwise answer "kata kunci kosong". Send it to the
     # refusal path instead so the bot states its scope honestly.
-    if intent in ("hitung", "cari") and query_id in FREE_PARAM_QUERIES:
-        keyword = str((params or {}).get("q") or (params or {}).get("keyword") or "").strip()
+    if intent in ("hitung", "cari") and query_id == "cari_transaksi":
+        keyword = str((params or {}).get("kata_kunci") or "").strip()
         if not keyword:
             intent = "lainnya"
             query_id = None
