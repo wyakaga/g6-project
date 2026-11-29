@@ -424,9 +424,14 @@ def delete_chat_session(store: IngestStore, session_id: str) -> None:
 
 def chat_session_messages(store: IngestStore, session_id: str) -> list[dict]:
     ensure_schema(store)
+    # Tie-break on role so a question always renders above its answer when both
+    # are stamped inside the same clock tick.
     return rows(
         store,
-        "SELECT * FROM chat_messages WHERE session_id = ? ORDER BY created_at, id",
+        (
+            "SELECT * FROM chat_messages WHERE session_id = ? "
+            "ORDER BY created_at, CASE role WHEN 'user' THEN 0 ELSE 1 END, id"
+        ),
         (session_id,),
     )
 

@@ -65,6 +65,31 @@ export function tanggal(
     : `${Number(parts[2])} ${MONTHS[Number(parts[1]) - 1] ?? parts[1]}`;
 }
 
+export function waktu(
+  value: string | null | undefined,
+  style: "short" | "long" = "long",
+): string {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return tanggal(value, style);
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Jakarta",
+    day: "numeric",
+    month: "numeric",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(date);
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  const day = Number(get("day"));
+  const month = MONTHS[Number(get("month")) - 1] ?? get("month");
+  const year = get("year");
+  const clock = `${get("hour")}:${get("minute")}`;
+  const label = style === "long" ? `${day} ${month} ${year}` : `${day} ${month}`;
+  return `${label} · ${clock} WIB`;
+}
+
 export function periode(value: string | null | undefined): string {
   if (!value) return "—";
   const [year, month] = value.split("-");
