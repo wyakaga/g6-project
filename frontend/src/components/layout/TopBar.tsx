@@ -17,6 +17,7 @@ const NAV = [
   { href: "/ledger", label: "Ledger" },
   { href: "/chat", label: "Chat" },
   { href: "/trace", label: "Trace" },
+  { href: "/observability", label: "Observability" },
   { href: "/settings", label: "Settings" },
 ];
 

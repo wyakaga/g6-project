@@ -3,9 +3,10 @@ from __future__ import annotations
 import calendar
 import hashlib
 import json
+import math
 import sqlite3
 from contextlib import closing
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from app.ledger.categories import CATEGORIES
@@ -526,6 +527,208 @@ def llm_cost(
     if sources == {"missing"}:
         return None, None, {}
     return round(total, 6), "+".join(sorted(sources)), by_model
+
+
+JAKARTA = timezone(timedelta(hours=7))
+TRUTHY = {True, "True", "true", 1, "1"}
+
+
+def _jakarta_day(value: str | None) -> str | None:
+    """Return the WIB calendar day of an ISO timestamp.
+
+    Args:
+        value: Timestamp as stored on a span.
+
+    Returns:
+        ``YYYY-MM-DD`` in WIB, or None when there is no timestamp.
+    """
+    if not value:
+        return None
+    try:
+        stamp = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return str(value)[:10] or None
+    if stamp.tzinfo is None:
+        stamp = stamp.replace(tzinfo=timezone.utc)
+    return stamp.astimezone(JAKARTA).date().isoformat()
+
+
+def _percentile(values: list[float], fraction: float) -> float | None:
+    """Return the nearest-rank percentile of a sample.
+
+    Args:
+        values: Raw measurements; order does not matter.
+        fraction: Percentile as a fraction, e.g. 0.95.
+
+    Returns:
+        The percentile in the sample's unit, or None for an empty sample.
+    """
+    if not values:
+        return None
+    ordered = sorted(values)
+    index = math.ceil(fraction * len(ordered)) - 1
+    return round(ordered[max(0, min(len(ordered) - 1, index))], 1)
+
+
+def frequent_questions(store: IngestStore, limit: int = 10) -> dict:
+    """Count the chat questions users ask most often.
+
+    Grouping is case-insensitive and ignores repeated whitespace and trailing
+    punctuation; the first spelling seen wins as the display label.
+
+    Args:
+        store: The engine store.
+        limit: How many questions to return.
+
+    Returns:
+        Totals plus the most frequent questions with their counts.
+    """
+    ensure_schema(store)
+    try:
+        found = rows(
+            store,
+            "SELECT content, created_at FROM chat_messages "
+            "WHERE role = 'user' ORDER BY created_at",
+        )
+    except Exception:
+        found = []
+    counts: dict[str, int] = {}
+    labels: dict[str, str] = {}
+    total = 0
+    for row in found:
+        text = " ".join(str(row.get("content") or "").split()).strip()
+        if not text:
+            continue
+        total += 1
+        key = text.lower().rstrip(" ?!.")
+        if not key:
+            continue
+        counts[key] = counts.get(key, 0) + 1
+        labels.setdefault(key, text)
+    ordered = sorted(counts.items(), key=lambda item: (-item[1], labels[item[0]].lower()))
+    return {
+        "total": total,
+        "unique": len(counts),
+        "top": [
+            {"question": labels[key], "count": count} for key, count in ordered[:limit]
+        ],
+    }
+
+
+def observability_summary(
+    store: IngestStore, settings: Settings, days: int = 7
+) -> dict:
+    """Summarise mirrored spans, LLM usage, and chat questions in one payload.
+
+    Args:
+        store: The engine store holding spans and chat history.
+        settings: Engine settings for pricing helpers.
+        days: Length of the per-day window ending today (WIB).
+
+    Returns:
+        Counts, tokens, cost, latency, cache/error stats, a per-model table, a
+        per-day series, and the most frequent chat questions.
+    """
+    spans = spans_for_store(store)
+    llm = [span for span in spans if span.get("kind") == "LLM"]
+    traces = {span.get("trace_id") for span in spans if span.get("trace_id")}
+    runs = {span.get("run_id") for span in spans if span.get("run_id")}
+
+    def attr(span: dict, key: str) -> int:
+        return int(span["attributes"].get(key) or 0)
+
+    tokens_in = sum(attr(span, "llm.token_count.prompt") for span in llm)
+    tokens_cached = sum(
+        attr(span, "llm.token_count.prompt_details.cache_read") for span in llm
+    )
+    tokens_out = sum(attr(span, "llm.token_count.completion") for span in llm)
+    cost_usd, cost_source, cost_by_model = llm_cost(llm, settings)
+
+    durations = [float(span.get("duration_ms") or 0) for span in llm]
+    errors = [
+        span for span in spans if str(span.get("status") or "").lower() in ("error", "failed")
+    ]
+    cache_hits = sum(
+        1
+        for span in llm
+        if span["attributes"].get("ctb.cache_hit") in TRUTHY
+        or span["attributes"].get("llm.cache_hit") in TRUTHY
+    )
+
+    models: dict[str, dict] = {}
+    for span in llm:
+        name = str(span["attributes"].get("llm.model_name") or "?")
+        entry = models.setdefault(
+            name,
+            {
+                "model": name,
+                "calls": 0,
+                "tokens_in": 0,
+                "tokens_out": 0,
+                "tokens_cached": 0,
+                "cost_usd": cost_by_model.get(name),
+            },
+        )
+        entry["calls"] += 1
+        entry["tokens_in"] += attr(span, "llm.token_count.prompt")
+        entry["tokens_out"] += attr(span, "llm.token_count.completion")
+        entry["tokens_cached"] += attr(
+            span, "llm.token_count.prompt_details.cache_read"
+        )
+
+    today = datetime.now(JAKARTA).date()
+    daily: dict[str, dict] = {
+        (today - timedelta(days=offset)).isoformat(): {
+            "date": (today - timedelta(days=offset)).isoformat(),
+            "calls": 0,
+            "tokens_in": 0,
+            "tokens_out": 0,
+        }
+        for offset in reversed(range(days))
+    }
+    for span in llm:
+        bucket = daily.get(_jakarta_day(span.get("started_at")) or "")
+        if bucket is None:
+            continue
+        bucket["calls"] += 1
+        bucket["tokens_in"] += attr(span, "llm.token_count.prompt")
+        bucket["tokens_out"] += attr(span, "llm.token_count.completion")
+
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "window_days": days,
+        "traces": len(traces),
+        "runs": len(runs),
+        "spans": len(spans),
+        "llm_calls": len(llm),
+        "tokens_in": tokens_in,
+        "tokens_out": tokens_out,
+        "tokens_cached": tokens_cached,
+        "cost_usd": cost_usd,
+        "cost_source": cost_source,
+        "cost_by_model": cost_by_model,
+        "latency_ms": {
+            "avg": round(sum(durations) / len(durations), 1) if durations else None,
+            "p95": _percentile(durations, 0.95),
+            "max": round(max(durations), 1) if durations else None,
+        },
+        "errors": len(errors),
+        "error_spans": [
+            {
+                "name": span.get("name"),
+                "kind": span.get("kind"),
+                "run_id": span.get("run_id"),
+                "started_at": span.get("started_at"),
+                "status": span.get("status"),
+            }
+            for span in errors[:5]
+        ],
+        "cache_hits": cache_hits,
+        "cache_hit_rate": round(cache_hits / len(llm), 4) if llm else None,
+        "models": sorted(models.values(), key=lambda item: (-item["calls"], item["model"])),
+        "daily": list(daily.values()),
+        "questions": frequent_questions(store),
+    }
 
 
 def review_summary(store: IngestStore) -> dict:

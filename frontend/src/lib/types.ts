@@ -458,3 +458,55 @@ export interface RunDetail {
   issues: { doc_id: string | null; code: string; message: string }[];
   documents: DocumentRow[];
 }
+
+export interface TopQuestion {
+  question: string;
+  count: number;
+}
+
+export interface ObservabilityModel {
+  model: string;
+  calls: number;
+  tokens_in: number;
+  tokens_out: number;
+  tokens_cached: number;
+  cost_usd: number | null;
+}
+
+export interface ObservabilityDay {
+  date: string;
+  calls: number;
+  tokens_in: number;
+  tokens_out: number;
+}
+
+export interface ErrorSpan {
+  name: string | null;
+  kind: string | null;
+  run_id: string | null;
+  started_at: string | null;
+  status: string | null;
+}
+
+export interface ObservabilitySummary {
+  generated_at: string;
+  window_days: number;
+  traces: number;
+  runs: number;
+  spans: number;
+  llm_calls: number;
+  tokens_in: number;
+  tokens_out: number;
+  tokens_cached: number;
+  cost_usd: number | null;
+  cost_source: string | null;
+  cost_by_model: Record<string, number>;
+  latency_ms: { avg: number | null; p95: number | null; max: number | null };
+  errors: number;
+  error_spans: ErrorSpan[];
+  cache_hits: number;
+  cache_hit_rate: number | null;
+  models: ObservabilityModel[];
+  daily: ObservabilityDay[];
+  questions: { total: number; unique: number; top: TopQuestion[] };
+}
