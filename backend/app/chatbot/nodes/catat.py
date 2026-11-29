@@ -244,15 +244,27 @@ def lainnya(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
             ],
         }
     return {
-        "answer": f"Saya {NAME}. Saya bisa membantu: (1) menghitung angka pembukuan, misalnya 'berapa laba bersih Januari?', "
-        "(2) mencari aturan di SOP/Q&A, misalnya 'biaya admin bank masuk kategori apa?', "
-        "(3) mencatat transaksi, misalnya 'beli mocaf 25kg 325rb hari ini'.",
+        "answer": (
+            f"Saya {NAME}. Pertanyaan ini di luar data yang saya pegang: saya hanya punya pembukuan "
+            "kas dan bank, aturan SOP, serta pencatatan transaksi. Saya tidak punya data stok fisik, "
+            "produksi, atau kepegawaian. Untuk angka pembukuan, tanya misalnya 'berapa total "
+            "pengeluaran Januari 2026?' atau 'biaya admin bank masuk kategori apa?'."
+        ),
         "retrieved_context": [
             {
                 "source_type": "capability_menu",
                 "label": "help:menu",
                 "content": "Daftar kemampuan: (1) hitung angka pembukuan, (2) cari aturan SOP, (3) catat transaksi.",
                 "metadata": {"supported_intents": ["hitung", "cari", "catat"]},
-            }
+            },
+            {
+                "source_type": "scope",
+                "label": "scope:data",
+                "content": (
+                    "Cakupan data Lokality: pembukuan kas dan bank, aturan SOP, dan pencatatan transaksi. "
+                    "Tidak ada data stok fisik, produksi, atau kepegawaian di sistem ini."
+                ),
+                "metadata": {"assistant": NAME},
+            },
         ],
     }
