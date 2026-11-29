@@ -15,9 +15,11 @@ from .services import (
     bank_line_detail,
     dashboard,
     document_detail,
+    document_graph,
     document_list,
     evidence_detail,
     ledger_query,
+    ledger_periods,
     periods,
     review_summary,
     run_detail,
@@ -39,9 +41,18 @@ def check_period(period: str | None) -> str | None:
     return period
 
 
+@router.get("/graph")
+def get_graph(ctx: AppContext = Depends(get_ctx)) -> dict:
+    return document_graph(ctx.store)
+
+
 @router.get("/periods")
 def get_periods(ctx: AppContext = Depends(get_ctx)) -> dict:
-    return {"periods": periods(ctx.store), "today": today_period()}
+    return {
+        "periods": periods(ctx.store),
+        "ledger_periods": ledger_periods(ctx.store),
+        "today": today_period(),
+    }
 
 
 @router.get("/categories")

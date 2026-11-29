@@ -66,6 +66,152 @@ def periods(store: IngestStore) -> list[str]:
     return sorted(found, reverse=True)
 
 
+def ledger_periods(store: IngestStore) -> list[str]:
+    """Periods that actually have ledger or bank rows.
+
+    Chat entries are intentionally excluded: a note recorded today must not put
+    an empty month into the Ledger filter.
+    """
+    found: set[str] = set()
+    for sql in (
+        "SELECT DISTINCT substr(date, 1, 7) AS period FROM book_entries",
+        "SELECT DISTINCT substr(posted_at, 1, 7) AS period FROM bank_lines",
+    ):
+        try:
+            found |= {r["period"] for r in rows(store, sql) if r["period"]}
+        except sqlite3.OperationalError:
+            continue
+    return sorted(found, reverse=True)
+
+
+
+def document_graph(store: IngestStore) -> dict:
+    """Build a document relationship graph.
+
+    Nodes are ingested documents. Edges come from two real signals:
+    a transaction that one document records and another document proves, and
+    embedding similarity between policy documents.
+    """
+    docs = rows(
+        store,
+        "SELECT id, doc_type, path, account FROM documents ORDER BY doc_type, id",
+    )
+    nodes = {
+        row["id"]: {
+            "id": row["id"],
+            "name": Path(row["path"]).name if row.get("path") else row["id"],
+            "doc_type": row["doc_type"],
+            "account": row.get("account"),
+            "degree": 0,
+        }
+        for row in docs
+    }
+    edges: dict[tuple[str, str], dict] = {}
+
+    def add_edge(left: str, right: str, kind: str) -> None:
+        if left == right or left not in nodes or right not in nodes:
+            return
+        key = tuple(sorted((left, right)))
+        if key in edges:
+            edges[key]["weight"] += 1
+            return
+        edges[key] = {"source": key[0], "target": key[1], "kind": kind, "weight": 1}
+
+    bank_doc = {
+        row["id"]: row["doc_id"]
+        for row in rows(store, "SELECT id, doc_id FROM bank_lines")
+    }
+    for entry in rows(
+        store,
+        "SELECT bank_line_id, evidence_ids FROM ledger_entries "
+        "WHERE bank_line_id IS NOT NULL AND evidence_ids IS NOT NULL AND evidence_ids <> '[]'",
+    ):
+        source_doc = bank_doc.get(entry["bank_line_id"])
+        if not source_doc:
+            continue
+        try:
+            proof_docs = json.loads(entry["evidence_ids"] or "[]")
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(proof_docs, list):
+            continue
+        for doc_id in proof_docs:
+            add_edge(source_doc, str(doc_id), "transaksi")
+
+    vectors: dict[str, list[float]] = {}
+    sums: dict[str, list[float]] = {}
+    counts: dict[str, int] = {}
+    try:
+        from app.rag.embedder import cosine, from_blob
+
+        for row in rows(
+            store, "SELECT doc_id, embedding FROM policy_chunks WHERE embedding IS NOT NULL"
+        ):
+            vector = from_blob(row["embedding"])
+            doc_id = row["doc_id"]
+            total = sums.setdefault(doc_id, [0.0] * len(vector))
+            for index, value in enumerate(vector):
+                total[index] += value
+            counts[doc_id] = counts.get(doc_id, 0) + 1
+        for doc_id, total in sums.items():
+            n = counts.get(doc_id) or 1
+            vectors[doc_id] = [value / n for value in total]
+        policy_ids = sorted(vectors)
+        for i, left in enumerate(policy_ids):
+            for right in policy_ids[i + 1 :]:
+                similarity = cosine(vectors[left], vectors[right])
+                if similarity >= 0.55:
+                    add_edge(left, right, "mirip")
+    except Exception:  # noqa: BLE001
+        pass
+
+    # Evidence matched by (date, amount) against book entries and bank lines: the
+    # closing run already pairs them per transaction, this keeps the graph useful
+    # for rows the ledger join cannot see (cash report rows, BRI statement rows).
+    def keys_of(value, date_text) -> tuple[str, int] | None:
+        if value is None or not date_text:
+            return None
+        try:
+            amount = int(value)
+        except (TypeError, ValueError):
+            return None
+        return (str(date_text)[:10], amount)
+
+    entry_index: dict[tuple[str, int], set[str]] = {}
+    for row in rows(store, "SELECT doc_id, date, amount FROM book_entries"):
+        key = keys_of(row.get("amount"), row.get("date"))
+        if key:
+            entry_index.setdefault(key, set()).add(row["doc_id"])
+    line_index: dict[tuple[str, int], set[str]] = {}
+    for row in rows(store, "SELECT doc_id, posted_at, amount FROM bank_lines"):
+        key = keys_of(row.get("amount"), row.get("posted_at"))
+        if key:
+            line_index.setdefault(key, set()).add(row["doc_id"])
+
+    for row in rows(store, "SELECT doc_id, date, amount, total FROM evidences"):
+        for value in (row.get("total"), row.get("amount")):
+            key = keys_of(value, row.get("date"))
+            if not key:
+                continue
+            for target in entry_index.get(key, set()) | line_index.get(key, set()):
+                add_edge(row["doc_id"], target, "transaksi")
+            if key in entry_index or key in line_index:
+                break
+
+    for edge in edges.values():
+        nodes[edge["source"]]["degree"] += 1
+        nodes[edge["target"]]["degree"] += 1
+
+    by_kind: dict[str, int] = {}
+    for edge in edges.values():
+        by_kind[edge["kind"]] = by_kind.get(edge["kind"], 0) + 1
+    return {
+        "nodes": list(nodes.values()),
+        "edges": list(edges.values()),
+        "stats": {"nodes": len(nodes), "edges": len(edges), "by_kind": by_kind},
+    }
+
+
 def read_packet(closing: dict | None) -> dict | None:
     if not closing or not closing.get("packet_path"):
         return None
@@ -230,9 +376,13 @@ def span_totals(spans: list[dict], settings: Settings) -> dict:
     )
     duration = max((s["duration_ms"] for s in (roots or spans)), default=None)
     cost, source, by_model = llm_cost(llm, settings)
+    cache_hits = sum(
+        1 for s in llm if s["attributes"].get("ctb.cache_hit") in (True, "True", "true", 1)
+    )
     return {
         "duration_ms": duration,
         "llm_calls": len(llm),
+        "cache_hits": cache_hits,
         "tokens_in": tokens_in,
         "tokens_cached": tokens_cached,
         "tokens_out": tokens_out,
