@@ -25,6 +25,7 @@ type GraphData = {
 };
 
 type Positioned = GraphNode & { x: number; y: number };
+type Neighbor = { node: Positioned; kind: string; weight: number };
 
 const WIDTH = 1000;
 const HEIGHT = 620;
@@ -34,6 +35,12 @@ const TYPE_LABEL: Record<string, string> = {
   mutasi: "Mutasi bank",
   policy: "SOP / Kebijakan",
   bukti: "Foto bukti",
+};
+
+const KIND_LABEL: Record<string, string> = {
+  transaksi: "transaksi",
+  mirip: "mirip (embedding)",
+  wiki: "wikilink",
 };
 
 const TYPE_COLOR: Record<string, string> = {
@@ -120,6 +127,7 @@ export default function GraphPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [connectedOnly, setConnectedOnly] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
   const [hover, setHover] = useState<{ node: Positioned; x: number; y: number } | null>(null);
 
   useEffect(() => {
@@ -145,11 +153,48 @@ export default function GraphPage() {
     return map;
   }, [view.nodes]);
 
+  const neighbors = useMemo(() => {
+    const map = new Map<string, Neighbor[]>();
+    if (!selected) return map;
+    for (const edge of view.edges) {
+      if (edge.source !== selected && edge.target !== selected) continue;
+      const otherId = edge.source === selected ? edge.target : edge.source;
+      const node = byId.get(otherId);
+      if (!node) continue;
+      const list = map.get(selected) ?? [];
+      const existing = list.find((item) => item.node.id === otherId);
+      if (existing) {
+        existing.weight += edge.weight;
+      } else {
+        list.push({ node, kind: edge.kind, weight: edge.weight });
+      }
+      map.set(selected, list);
+    }
+    const list = (map.get(selected) ?? []).sort((a, b) => b.weight - a.weight);
+    map.set(selected, list);
+    return map;
+  }, [byId, selected, view.edges]);
+
+  const linkCount = useMemo(() => {
+    const set = new Set<string>();
+    if (!selected) return set;
+    for (const item of neighbors.get(selected) ?? []) set.add(item.node.id);
+    return set;
+  }, [neighbors, selected]);
+
+  const selectedNode = selected ? byId.get(selected) ?? null : null;
+  const selectedLinks = selected ? neighbors.get(selected) ?? [] : [];
+
   const typeCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const node of data?.nodes ?? []) counts[node.doc_type] = (counts[node.doc_type] ?? 0) + 1;
     return counts;
   }, [data]);
+
+  function toggle(nodeId: string) {
+    setSelected((current) => (current === nodeId ? null : nodeId));
+    setHover(null);
+  }
 
   return (
     <main className="mx-auto max-w-7xl space-y-4 px-6 py-6">
@@ -181,7 +226,7 @@ export default function GraphPage() {
 
       <Panel
         title="Peta dokumen"
-        subtitle="Klik simpul untuk membuka dokumen. Garis putus-putus = kemiripan embedding."
+        subtitle="Klik simpul untuk menyorot relasinya dan melihat daftar dokumen yang terhubung."
       >
         {!loading && !view.nodes.length ? (
           <EmptyState title="Belum ada dokumen" description="Unggah berkas dulu di halaman Upload." />
@@ -192,12 +237,17 @@ export default function GraphPage() {
               className="h-[560px] w-full"
               role="img"
               aria-label="Graph keterhubungan dokumen"
+              onClick={() => setSelected(null)}
             >
               {view.edges.map((edge, index) => {
                 const a = byId.get(edge.source);
                 const b = byId.get(edge.target);
                 if (!a || !b) return null;
                 const isSimilar = edge.kind === "mirip";
+                const isWiki = edge.kind === "wiki";
+                const touchesSelected =
+                  selected !== null && (edge.source === selected || edge.target === selected);
+                const dimmed = selected !== null && !touchesSelected;
                 return (
                   <line
                     key={`${edge.source}-${edge.target}-${index}`}
@@ -205,35 +255,68 @@ export default function GraphPage() {
                     y1={a.y}
                     x2={b.x}
                     y2={b.y}
-                    stroke={isSimilar ? "var(--color-accent-text)" : "var(--color-border-strong)"}
-                    strokeOpacity={isSimilar ? 0.55 : Math.min(0.15 + edge.weight * 0.12, 0.6)}
-                    strokeWidth={isSimilar ? 1 : Math.min(0.8 + edge.weight * 0.25, 2.4)}
-                    strokeDasharray={isSimilar ? "4 4" : undefined}
+                    stroke={
+                      touchesSelected
+                        ? "var(--color-accent-text)"
+                        : isSimilar || isWiki
+                          ? "var(--color-accent-text)"
+                          : "var(--color-border-strong)"
+                    }
+                    strokeOpacity={
+                      dimmed ? 0.04 : touchesSelected ? 0.95 : isSimilar || isWiki ? 0.55 : 0.4
+                    }
+                    strokeWidth={
+                      touchesSelected
+                        ? Math.min(1.4 + edge.weight * 0.5, 4)
+                        : isSimilar || isWiki
+                          ? 1
+                          : Math.min(0.8 + edge.weight * 0.25, 2.4)
+                    }
+                    strokeDasharray={isSimilar ? "4 4" : isWiki ? "1 3" : undefined}
                   />
                 );
               })}
               {view.nodes.map((node) => {
-                const radius = 4 + Math.min(node.degree, 10) * 0.7;
+                const isSelected = node.id === selected;
+                const isNeighbor = linkCount.has(node.id);
+                const dimmed = selected !== null && !isSelected && !isNeighbor;
+                const base = 4 + Math.min(node.degree, 10) * 0.7;
+                const radius = isSelected ? base + 3.5 : isNeighbor ? base + 1.2 : base;
                 return (
-                  <circle
-                    key={node.id}
-                    cx={node.x}
-                    cy={node.y}
-                    r={radius}
-                    fill={TYPE_COLOR[node.doc_type] ?? "var(--color-text-secondary)"}
-                    fillOpacity={node.degree ? 0.95 : 0.55}
-                    stroke="var(--color-surface)"
-                    strokeWidth={0.8}
-                    className="cursor-pointer transition-[r] hover:stroke-ink"
-                    onMouseEnter={() => setHover({ node, x: node.x, y: node.y })}
-                    onMouseLeave={() => setHover(null)}
-                    onClick={() => router.push(`/documents/${node.id}`)}
-                  />
+                  <g key={node.id}>
+                    {isSelected ? (
+                      <circle
+                        cx={node.x}
+                        cy={node.y}
+                        r={radius + 5}
+                        fill="none"
+                        stroke="var(--color-accent-text)"
+                        strokeWidth={1.5}
+                        strokeOpacity={0.6}
+                      />
+                    ) : null}
+                    <circle
+                      cx={node.x}
+                      cy={node.y}
+                      r={radius}
+                      fill={TYPE_COLOR[node.doc_type] ?? "var(--color-text-secondary)"}
+                      fillOpacity={dimmed ? 0.18 : isSelected || isNeighbor ? 1 : 0.9}
+                      stroke={isSelected ? "var(--color-ink)" : "var(--color-surface)"}
+                      strokeWidth={isSelected ? 2 : 0.8}
+                      className="cursor-pointer hover:stroke-ink"
+                      onMouseEnter={() => setHover({ node, x: node.x, y: node.y })}
+                      onMouseLeave={() => setHover(null)}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        toggle(node.id);
+                      }}
+                    />
+                  </g>
                 );
               })}
             </svg>
 
-            {hover ? (
+            {hover && !selected ? (
               <div
                 className="pointer-events-none absolute z-10 max-w-[260px] rounded-control border border-border bg-surface-raised px-2.5 py-1.5 text-[11px] shadow-lg"
                 style={{
@@ -248,6 +331,71 @@ export default function GraphPage() {
                   {hover.node.account ? ` · ${hover.node.account}` : ""} · {hover.node.degree} relasi
                 </p>
               </div>
+            ) : null}
+
+            {selectedNode ? (
+              <aside className="absolute right-3 top-3 z-20 flex max-h-[500px] w-[300px] flex-col rounded-card border border-border bg-surface-raised shadow-xl">
+                <div className="flex items-start justify-between gap-2 border-b border-border px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold text-ink">{selectedNode.name}</p>
+                    <p className="text-[10px] text-text-secondary">
+                      {TYPE_LABEL[selectedNode.doc_type] ?? selectedNode.doc_type}
+                      {selectedNode.account ? ` · ${selectedNode.account}` : ""} ·{" "}
+                      {selectedLinks.length} dokumen terhubung
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelected(null)}
+                    className="rounded px-1 text-[11px] text-text-secondary hover:text-ink"
+                    aria-label="Tutup sorotan"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <div className="min-h-0 flex-1 overflow-y-auto">
+                  {selectedLinks.length ? (
+                    <ul className="divide-y divide-border">
+                      {selectedLinks.map((link) => (
+                        <li key={link.node.id}>
+                          <button
+                            type="button"
+                            onClick={() => toggle(link.node.id)}
+                            className="block w-full px-3 py-2 text-left hover:bg-surface-subtle"
+                          >
+                            <span className="flex items-center justify-between gap-2">
+                              <span className="truncate text-[11px] font-medium text-ink">
+                                {link.node.name}
+                              </span>
+                              <span className="flex-shrink-0 rounded bg-surface-subtle px-1.5 py-0.5 text-[9px] text-text-secondary">
+                                {KIND_LABEL[link.kind] ?? link.kind}
+                              </span>
+                            </span>
+                            <span className="mt-0.5 block text-[10px] text-text-secondary">
+                              {TYPE_LABEL[link.node.doc_type] ?? link.node.doc_type}
+                              {link.node.account ? ` · ${link.node.account}` : ""}
+                              {link.weight > 1 ? ` · ${link.weight} transaksi` : ""}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="px-3 py-4 text-[11px] text-text-secondary">
+                      Dokumen ini belum punya relasi.
+                    </p>
+                  )}
+                </div>
+                <div className="border-t border-border px-3 py-2">
+                  <button
+                    type="button"
+                    onClick={() => router.push(`/documents/${selectedNode.id}`)}
+                    className="w-full rounded-control bg-accent-fill px-3 py-1.5 text-[11px] font-semibold text-canvas"
+                  >
+                    Buka dokumen
+                  </button>
+                </div>
+              </aside>
             ) : null}
 
             <div className="flex flex-wrap items-center gap-4 border-t border-border px-4 py-3 text-[11px] text-text-secondary">
