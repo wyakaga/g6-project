@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 
 import { EmptyState, ErrorState, LoadingState, PageHeader, Panel } from "@/components/ui";
 import { api, API_BASE } from "@/lib/api";
-import { angka, rupiah, tanggal } from "@/lib/format";
+import { angka, rupiah, tanggal, waktu } from "@/lib/format";
 import type { DocumentDetail } from "@/lib/types";
 
 export default function DocumentDetailPage() {
@@ -30,6 +30,7 @@ export default function DocumentDetailPage() {
 
   const doc = data.document;
   const isPdf = doc.mime.includes("pdf");
+  const isImage = doc.mime.startsWith("image/");
 
   return (
     <main className="mx-auto max-w-7xl space-y-6 px-6 py-6">
@@ -53,7 +54,7 @@ export default function DocumentDetailPage() {
                 ["Sumber", doc.source],
                 ["Periode", doc.last_period ?? "—"],
                 ["Run terakhir", doc.last_run_id],
-                ["Terakhir dilihat", tanggal(doc.last_seen_at, "long")],
+                ["Terakhir dilihat", waktu(doc.last_seen_at)],
                 ["Bank lines", angka(doc.n_bank_lines)],
                 ["Book entries", angka(doc.n_book_entries)],
                 ["Nota", angka(doc.n_evidences)],
@@ -107,6 +108,28 @@ export default function DocumentDetailPage() {
         </div>
 
         <div className="space-y-6 xl:col-span-7">
+          {isImage && doc.path ? (
+            <Panel title="Pratinjau foto bukti">
+              <div className="space-y-3 p-4">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={`${API_BASE}/api/v1/documents/${doc.id}/file`}
+                  alt={doc.name}
+                  className="mx-auto max-h-[520px] w-auto rounded-control border border-border bg-surface-subtle"
+                />
+                <div className="flex items-center justify-between text-[11px] text-text-secondary">
+                  <span>{angka(doc.n_evidences)} nota terbaca dari berkas ini</span>
+                  <a
+                    href={`${API_BASE}/api/v1/documents/${doc.id}/file?download=1`}
+                    className="text-accent-text hover:underline"
+                  >
+                    Unduh berkas
+                  </a>
+                </div>
+              </div>
+            </Panel>
+          ) : null}
+
           {isPdf && doc.path ? (
             <Panel title="Pratinjau PDF">
               <iframe
@@ -122,6 +145,34 @@ export default function DocumentDetailPage() {
               <pre className="max-h-80 overflow-auto whitespace-pre-wrap p-4 text-xs leading-relaxed text-ink">
                 {data.policy.markdown}
               </pre>
+            </Panel>
+          ) : null}
+
+          {data.evidences.length ? (
+            <Panel title="Hasil baca nota" subtitle={`${angka(data.evidences.length)} nota`}>
+              <div className="divide-y divide-border">
+                {data.evidences.map((item) => (
+                  <div key={item.id} className="space-y-1 p-4 text-xs">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="font-medium text-ink">
+                        {item.date ?? "tanggal tidak terbaca"}
+                        {item.channel ? ` · ${item.channel}` : ""}
+                        {item.account ? ` · ${item.account}` : ""}
+                      </span>
+                      <span className="tabular-nums text-accent-text">{rupiah(item.total ?? item.amount)}</span>
+                    </div>
+                    {item.note ? (
+                      <p className="whitespace-pre-wrap text-[11px] leading-relaxed text-text-secondary">{item.note}</p>
+                    ) : null}
+                    <div className="flex flex-wrap gap-3 text-[10px] text-text-secondary">
+                      {item.payer ? <span>pembayar: {item.payer}</span> : null}
+                      {item.payee ? <span>penerima: {item.payee}</span> : null}
+                      {item.fee ? <span>biaya: {rupiah(item.fee)}</span> : null}
+                      <span>jenis: {item.kind}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </Panel>
           ) : null}
 

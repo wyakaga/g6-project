@@ -25,6 +25,7 @@ class LlmResult:
     tokens_cached: int = 0
     tokens_out: int = 0
     truncated: bool = False
+    cache_hit: bool = False
 
 
 class LlmClient(Protocol):
@@ -143,12 +144,39 @@ class LlmCache(Protocol):
 
 
 class CachedLlmClient:
+    """Cache LLM answers together with the usage that produced them.
+
+    A cache hit still reports the original token counts (the prompt tokens are
+    reported as cache reads) so trace pages and cost summaries stay honest
+    instead of showing zero tokens for a call that clearly ran an LLM.
+    """
+
     def __init__(self, client: LlmClient, cache: LlmCache) -> None:
         self.client = client
         self.model = client.model
         self.cache = cache
         self.hits = 0
         self.misses = 0
+
+    @staticmethod
+    def unpack(raw: str) -> LlmResult | None:
+        """Read a cached entry, tolerating entries saved as plain text."""
+        try:
+            data = json.loads(raw)
+        except (json.JSONDecodeError, TypeError):
+            return None
+        if not isinstance(data, dict) or not isinstance(data.get("t"), str):
+            return None
+        try:
+            return LlmResult(
+                text=data["t"],
+                model=str(data.get("m") or ""),
+                tokens_in=int(data.get("i") or 0),
+                tokens_cached=int(data.get("c") or 0),
+                tokens_out=int(data.get("o") or 0),
+            )
+        except (TypeError, ValueError):
+            return None
 
     def complete(
         self, messages: list[dict], *, max_tokens: int = 2000, json_mode: bool = False
@@ -161,12 +189,35 @@ class CachedLlmClient:
         cached = self.cache.load_llm(key)
         if cached is not None:
             self.hits += 1
-            return LlmResult(text=cached, model=self.model)
+            stored = self.unpack(cached)
+            if stored is not None:
+                return LlmResult(
+                    text=stored.text,
+                    model=stored.model or self.model,
+                    tokens_in=stored.tokens_in,
+                    tokens_cached=stored.tokens_in or stored.tokens_cached,
+                    tokens_out=stored.tokens_out,
+                    cache_hit=True,
+                )
+            return LlmResult(text=cached, model=self.model, cache_hit=True)
         result = self.client.complete(
             messages, max_tokens=max_tokens, json_mode=json_mode
         )
         if result.text and not result.truncated:
-            self.cache.save_llm(key, result.model, result.text)
+            self.cache.save_llm(
+                key,
+                result.model,
+                json.dumps(
+                    {
+                        "t": result.text,
+                        "m": result.model,
+                        "i": result.tokens_in,
+                        "c": result.tokens_cached,
+                        "o": result.tokens_out,
+                    },
+                    ensure_ascii=False,
+                ),
+            )
         self.misses += 1
         return result
 
@@ -191,7 +242,9 @@ def traced_complete(
         )
         span.set_attribute("ctb.truncated", result.truncated)
         span.set_attribute(
-            "ctb.cache_hit", result.tokens_in == 0 and result.tokens_out == 0
+            "ctb.cache_hit",
+            result.cache_hit
+            or (result.tokens_in == 0 and result.tokens_out == 0),
         )
         span.set_attribute("llm.token_count.prompt", result.tokens_in)
         span.set_attribute(

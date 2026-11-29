@@ -39,10 +39,13 @@ export default function LedgerPage() {
   }
 
   useEffect(() => {
-    api<{ periods: string[]; today: string }>("/api/v1/periods")
+    api<{ periods: string[]; ledger_periods?: string[]; today: string }>("/api/v1/periods")
       .then((result) => {
-        setPeriods(result.periods);
-        setPeriod(result.periods[0] ?? result.today);
+        const withRows = result.ledger_periods?.length
+          ? result.ledger_periods
+          : result.periods;
+        setPeriods(withRows);
+        setPeriod(withRows[0] ?? result.today);
       })
       .catch(() => setPeriod(null));
   }, []);
@@ -131,7 +134,14 @@ export default function LedgerPage() {
         {error ? <ErrorState message={error} onRetry={() => load(offset)} /> : null}
         {loading ? <LoadingState /> : null}
         {!loading && !rows.length ? (
-          <EmptyState title="Tidak ada transaksi" description="Ubah filter atau jalankan closing." />
+          <EmptyState
+            title="Tidak ada transaksi"
+            description={
+              periods.length
+                ? `Periode ini kosong. Data tersedia di: ${periods.map((item) => periode(item)).join(", ")}.`
+                : "Ubah filter atau jalankan closing."
+            }
+          />
         ) : null}
 
         {rows.length ? (
