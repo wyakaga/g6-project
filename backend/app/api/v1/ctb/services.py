@@ -238,6 +238,58 @@ def document_graph(store: IngestStore) -> dict:
     }
 
 
+
+def eval_latest(store: IngestStore, settings: Settings) -> dict:
+    """Return the newest evaluation report written by scripts/run_eval.py.
+
+    The trace page shows these scores next to a run so a reader can see both the
+    span-level detail and the quality baseline measured on the golden set.
+    """
+    folder = Path(settings.spans_path).parent / "eval"
+    if not folder.exists():
+        return {"available": False}
+    reports = sorted(folder.glob("eval_report_*.json"))
+    if not reports:
+        return {"available": False}
+    newest = reports[-1]
+    try:
+        payload = json.loads(newest.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return {"available": False}
+    scenarios = payload.get("scenarios") or []
+    scored = []
+    for item in scenarios:
+        values = [
+            (item.get(key) or {}).get("score", 0.0)
+            for key in ("faithfulness", "answer_relevancy", "completeness")
+        ]
+        values.append(1.0 - ((item.get("hallucination") or {}).get("score") or 0.0))
+        scored.append(
+            {
+                "id": item.get("scenario_id"),
+                "category": item.get("category"),
+                "question": item.get("question"),
+                "score": round(sum(values) / len(values), 4),
+                "faithfulness": (item.get("faithfulness") or {}).get("score"),
+                "answer_relevancy": (item.get("answer_relevancy") or {}).get("score"),
+                "hallucination": (item.get("hallucination") or {}).get("score"),
+                "completeness": (item.get("completeness") or {}).get("score"),
+            }
+        )
+    weakest = sorted(scored, key=lambda item: item["score"])[:3]
+    return {
+        "available": True,
+        "file": newest.name,
+        "created_at": payload.get("created_at"),
+        "mode": payload.get("mode"),
+        "model_info": payload.get("model_info"),
+        "overall": payload.get("overall_means"),
+        "by_category": payload.get("by_category"),
+        "weakest": weakest,
+        "scenarios": len(scenarios),
+    }
+
+
 def read_packet(closing: dict | None) -> dict | None:
     if not closing or not closing.get("packet_path"):
         return None

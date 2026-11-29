@@ -23,6 +23,35 @@ import {
 
 type Message = { role: string; content: string };
 
+type EvalScenario = {
+  id: string | null;
+  category: string | null;
+  question: string | null;
+  score: number;
+  faithfulness: number | null;
+  answer_relevancy: number | null;
+  hallucination: number | null;
+  completeness: number | null;
+};
+
+type EvalLatest = {
+  available: boolean;
+  file?: string;
+  created_at?: string;
+  mode?: string;
+  model_info?: { llm?: string; judge?: string; embedder?: string };
+  overall?: {
+    count?: number;
+    faithfulness?: number;
+    answer_relevancy?: number;
+    hallucination?: number;
+    completeness?: number;
+    intent_accuracy?: number;
+  };
+  weakest?: EvalScenario[];
+  scenarios?: number;
+};
+
 function messagesOf(span: Span): Message[] {
   const out: Message[] = [];
   for (let index = 0; index < 12; index += 1) {
@@ -111,6 +140,7 @@ export default function TracePage() {
   const [runId, setRunId] = useState<string>("");
   const [trace, setTrace] = useState<TraceResponse | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [evaluation, setEvaluation] = useState<EvalLatest | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -127,6 +157,9 @@ export default function TracePage() {
       .catch(() => undefined);
     api<{ runs: TraceRun[] }>("/api/v1/trace/runs")
       .then((result) => setTraceRuns(result.runs))
+      .catch(() => undefined);
+    api<EvalLatest>("/api/v1/eval/latest")
+      .then(setEvaluation)
       .catch(() => undefined);
   }, []);
 
@@ -239,6 +272,59 @@ export default function TracePage() {
             ) : null}
           </div>
         </div>
+      ) : null}
+
+      {evaluation?.available ? (
+        <Panel
+          title="Skor evaluasi terakhir"
+          subtitle={`${angka(evaluation.scenarios ?? 0)} skenario golden · ${evaluation.mode ?? "—"} · judge ${
+            evaluation.model_info?.judge ?? "—"
+          } · ${evaluation.created_at ? tanggal(evaluation.created_at, "long") : "—"}`}
+        >
+          <div className="grid gap-3 p-4 md:grid-cols-5">
+            {[
+              ["Faithfulness", evaluation.overall?.faithfulness],
+              ["Answer relevancy", evaluation.overall?.answer_relevancy],
+              ["Hallucination", evaluation.overall?.hallucination],
+              ["Completeness", evaluation.overall?.completeness],
+              ["Akurasi niat", evaluation.overall?.intent_accuracy],
+            ].map(([label, value]) => (
+              <div key={String(label)} className="rounded-control border border-border bg-surface-subtle px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wide text-text-secondary">{label}</p>
+                <p className="mt-1 text-lg font-semibold tabular-nums text-ink">
+                  {typeof value === "number"
+                    ? label === "Akurasi niat"
+                      ? `${Math.round(value * 100)}%`
+                      : value.toFixed(4).replace(".", ",")
+                    : "—"}
+                </p>
+              </div>
+            ))}
+          </div>
+          {evaluation.weakest?.length ? (
+            <div className="border-t border-border px-4 py-3">
+              <p className="text-[10px] uppercase tracking-wide text-text-secondary">
+                Skenario terendah
+              </p>
+              <ul className="mt-1.5 space-y-1">
+                {evaluation.weakest.map((item) => (
+                  <li key={item.id ?? item.question ?? "x"} className="flex items-start justify-between gap-3 text-[11px]">
+                    <span className="min-w-0">
+                      <span className="font-medium text-ink">{item.id}</span>
+                      <span className="block truncate text-[10px] text-text-secondary">
+                        {item.question}
+                      </span>
+                    </span>
+                    <span className="flex-shrink-0 tabular-nums text-text-secondary">
+                      faith {item.faithfulness ?? "—"} · relev {item.answer_relevancy ?? "—"} · halluc{" "}
+                      {item.hallucination ?? "—"} · compl {item.completeness ?? "—"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </Panel>
       ) : null}
 
       <Panel

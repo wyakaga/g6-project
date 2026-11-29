@@ -17,6 +17,7 @@ from .services import (
     document_detail,
     document_graph,
     document_list,
+    eval_latest,
     evidence_detail,
     ledger_query,
     ledger_periods,
@@ -39,6 +40,11 @@ def check_period(period: str | None) -> str | None:
     if period is not None and not PERIOD.match(period):
         raise HTTPException(status_code=400, detail="period harus berbentuk YYYY-MM")
     return period
+
+
+@router.get("/eval/latest")
+def get_eval_latest(ctx: AppContext = Depends(get_ctx)) -> dict:
+    return eval_latest(ctx.store, ctx.settings)
 
 
 @router.get("/graph")
