@@ -235,7 +235,7 @@ def verify_claims_with_llm(
     except Exception:
         pass
 
-    return [(c, True, "llm_fallback_pass") for c in claims]
+    return [(c, False, "llm_judge_unavailable") for c in claims]
 
 
 def verify_claims_offline(

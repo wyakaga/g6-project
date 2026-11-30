@@ -18,6 +18,10 @@ def get_ctx(request: Request) -> AppContext:
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     s = settings or load_settings()
+    if s.auth_disabled and s.environment.lower() in ("production", "prod"):
+        raise RuntimeError(
+            "CTB_AUTH_DISABLED tidak boleh aktif saat environment production"
+        )
     ctx = AppContext(s)
 
     @asynccontextmanager

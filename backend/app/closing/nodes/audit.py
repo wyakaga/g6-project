@@ -109,7 +109,9 @@ def audit(state: ClosingState, runtime: Runtime[ClosingContext]) -> dict:
             json.dumps(packet, ensure_ascii=False, indent=1, default=str),
             encoding="utf-8",
         )
-        write_workbook(folder / f"laporan_{state['period']}.xlsx", state)
+        passed = all(i["passed"] for i in state.get("invariants", []))
+        if passed:
+            write_workbook(folder / f"laporan_{state['period']}.xlsx", state)
         result = {**state, "packet_path": str(folder)}
         save_closing(runtime.context.store, result)
         span.set_attribute("ctb.sha256", packet["sha256"])

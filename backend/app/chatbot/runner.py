@@ -22,6 +22,8 @@ def ask(
     llm: LlmClient | None = None,
     embedder: Embedder | None = None,
     period: str | None = None,
+    fallback_period: str | None = None,
+    history: list[dict] | None = None,
     today: date | None = None,
     require_confirmation: bool = False,
     run_id: str | None = None,
@@ -37,7 +39,10 @@ def ask(
         require_confirmation=require_confirmation,
         judge=judge,
     )
+    payload: ChatState = {"message": message, "period": period}
+    if fallback_period is not None:
+        payload["fallback_period"] = fallback_period
+    if history:
+        payload["history"] = history
     with px.run(run_id, name="chat", flow="chat"):
-        return build_graph().invoke(
-            {"message": message, "period": period}, context=context
-        )
+        return build_graph().invoke(payload, context=context)

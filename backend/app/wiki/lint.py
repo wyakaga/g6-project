@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from app.llm.client import traced_complete
+
 from .models import WikiLintFinding, WikiLintReport, WikiPage
 
 if TYPE_CHECKING:
@@ -122,7 +124,11 @@ def lint_wiki(
                 f"{topic_summaries}"
             )
             messages = [{"role": "user", "content": prompt}]
-            res = llm.complete(messages, max_tokens=300)
+            res = (
+                traced_complete(px, "wiki_contradiction", llm, messages, max_tokens=300)
+                if px is not None
+                else llm.complete(messages, max_tokens=300)
+            )
             response = res.text.strip()
             if response and "TIDAK ADA KONTRADIKSI" not in response.upper():
                 findings.append(

@@ -31,6 +31,7 @@ class Settings:
     llm_price_out: float | None = None
     chat_daily_tokens: int = 100_000
     chat_weekly_tokens: int = 600_000
+    environment: str = "development"
 
 
 def _float_or_none(value: str | None) -> float | None:
@@ -85,6 +86,7 @@ def settings() -> Settings:
         chat_weekly_tokens=int(
             os.environ.get("CTB_CHAT_WEEKLY_TOKENS") or g6.chat_weekly_tokens
         ),
+        environment=os.environ.get("ENVIRONMENT") or g6.environment,
     )
 
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import threading
 import uuid
 from datetime import date
 
@@ -25,6 +26,29 @@ from .schemas import ChatBody, EntryActionBody, SessionBody
 from .services import chat_run_usage, quota_exceeded, quota_state
 
 router = APIRouter(prefix="/chat", tags=["chat"])
+_ACTIVE_LOCK = threading.Lock()
+_ACTIVE_SESSIONS: set[str] = set()
+
+
+def _session_context(store, session_id: str) -> tuple[list[dict], str | None]:
+    messages = chat_session_messages(store, session_id)
+    history = [
+        {"role": m["role"], "content": m["content"]}
+        for m in messages[-6:]
+        if m.get("content")
+    ]
+    fallback_period: str | None = None
+    for m in reversed(messages):
+        if m.get("role") != "assistant" or not m.get("payload"):
+            continue
+        try:
+            data = json.loads(m["payload"])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(data, dict) and data.get("period"):
+            fallback_period = str(data["period"])
+            break
+    return history, fallback_period
 
 
 def message_payload(store, message: dict) -> dict:
@@ -69,45 +93,61 @@ def post_chat(body: ChatBody, ctx: AppContext = Depends(get_ctx)) -> dict:
         )
 
     today = date.today().isoformat()
-    add_chat_message(ctx.store, session["id"], "user", body.message, usage_day=today)
-    run_id = f"chat_{uuid.uuid4().hex[:8]}"
-    state = ask(
-        body.message,
-        px=ctx.phoenix,
-        store=ctx.store,
-        llm=ctx.llm(),
-        embedder=ctx.embedder(),
-        period=body.period,
-        require_confirmation=True,
-        run_id=run_id,
-        judge=ctx.judge(),
-    )
-    usage = chat_run_usage(ctx.store, run_id, ctx.settings.spans_path)
-    payload = {
-        "message": body.message,
-        "intent": state.get("intent"),
-        "answer": state.get("answer"),
-        "facts": state.get("facts"),
-        "citations": state.get("citations") or [],
-        "retrieved_context": state.get("retrieved_context") or [],
-        "entry": state.get("entry"),
-        "issues": state.get("issues") or [],
-        "period": state.get("period"),
-        "session_id": session["id"],
-        "usage": usage,
-    }
-    add_chat_message(
-        ctx.store,
-        session["id"],
-        "assistant",
-        payload["answer"] or "",
-        intent=payload["intent"],
-        payload=payload,
-        tokens_in=usage["tokens_in"],
-        tokens_out=usage["tokens_out"],
-        usage_day=today,
-    )
-    return payload | {"quota": quota_state(ctx.store, ctx.settings)}
+    sid = session["id"]
+    with _ACTIVE_LOCK:
+        if sid in _ACTIVE_SESSIONS:
+            raise HTTPException(
+                status_code=409,
+                detail="permintaan chat untuk sesi ini masih diproses",
+            )
+        _ACTIVE_SESSIONS.add(sid)
+
+    try:
+        history, fallback_period = _session_context(ctx.store, sid)
+        add_chat_message(ctx.store, sid, "user", body.message, usage_day=today)
+        run_id = f"chat_{uuid.uuid4().hex[:8]}"
+        state = ask(
+            body.message,
+            px=ctx.phoenix,
+            store=ctx.store,
+            llm=ctx.llm(),
+            embedder=ctx.embedder(),
+            period=body.period,
+            fallback_period=fallback_period,
+            history=history,
+            require_confirmation=True,
+            run_id=run_id,
+            judge=ctx.judge(),
+        )
+        usage = chat_run_usage(ctx.store, run_id, ctx.settings.spans_path)
+        payload = {
+            "message": body.message,
+            "intent": state.get("intent"),
+            "answer": state.get("answer"),
+            "facts": state.get("facts"),
+            "citations": state.get("citations") or [],
+            "retrieved_context": state.get("retrieved_context") or [],
+            "entry": state.get("entry"),
+            "issues": state.get("issues") or [],
+            "period": state.get("period"),
+            "session_id": sid,
+            "usage": usage,
+        }
+        add_chat_message(
+            ctx.store,
+            sid,
+            "assistant",
+            payload["answer"] or "",
+            intent=payload["intent"],
+            payload=payload,
+            tokens_in=usage["tokens_in"],
+            tokens_out=usage["tokens_out"],
+            usage_day=today,
+        )
+        return payload | {"quota": quota_state(ctx.store, ctx.settings)}
+    finally:
+        with _ACTIVE_LOCK:
+            _ACTIVE_SESSIONS.discard(sid)
 
 
 @router.get("/sessions")

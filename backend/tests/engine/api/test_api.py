@@ -585,3 +585,130 @@ def test_wiki_endpoints_in_api(client):
     lint = client.post("/api/wiki/lint")
     assert lint.status_code == 200
     assert "ok" in lint.json()
+
+
+def test_security_guards_auto_accept_and_prod_auth_disabled(tmp_path: Path):
+    db = tmp_path / "sec.db"
+    seed(db)
+    with pytest.raises(RuntimeError, match="CTB_AUTH_DISABLED"):
+        create_app(
+            Settings(
+                db_path=str(db),
+                spans_path=str(tmp_path / "spans.db"),
+                packets_dir=str(tmp_path / "packets"),
+                uploads_dir=str(tmp_path / "uploads"),
+                checkpoints_path=str(tmp_path / "checkpoints.db"),
+                environment="production",
+                auth_disabled=True,
+                secret="test",
+            )
+        )
+
+    app = create_app(
+        Settings(
+            db_path=str(db),
+            spans_path=str(tmp_path / "spans.db"),
+            packets_dir=str(tmp_path / "packets"),
+            uploads_dir=str(tmp_path / "uploads"),
+            checkpoints_path=str(tmp_path / "checkpoints.db"),
+            auth_disabled=False,
+            ui_password="rev",
+            manager_password="mgr",
+            secret="test",
+        )
+    )
+    with TestClient(app) as tc:
+        login = tc.post("/api/auth/login", json={"password": "mgr"})
+        assert login.status_code == 200
+        assert login.json()["role"] == "data_manager"
+        forbidden = tc.post(
+            "/api/closings", json={"period": PERIOD, "auto_accept": True}
+        )
+        assert forbidden.status_code == 403
+
+
+def test_ingest_validates_extension_empty_and_size(client, monkeypatch, tmp_path):
+    from app.api.v1.ctb import routes_ingest
+
+    bad_ext = client.post(
+        "/api/ingest",
+        data={"period": PERIOD, "ocr": "false"},
+        files={"files": ("malware.exe", b"MZ", "application/octet-stream")},
+    )
+    assert bad_ext.status_code == 400
+
+    empty = client.post(
+        "/api/ingest",
+        data={"period": PERIOD, "ocr": "false"},
+        files={"files": ("kosong.pdf", b"", "application/pdf")},
+    )
+    assert empty.status_code == 400
+
+    monkeypatch.setattr(routes_ingest, "MAX_UPLOAD_BYTES", 100)
+    too_big = client.post(
+        "/api/ingest",
+        data={"period": PERIOD, "ocr": "false"},
+        files={"files": ("besar.pdf", b"x" * 256, "application/pdf")},
+    )
+    assert too_big.status_code == 413
+    uploads_dir = Path(client.app.state.ctx.settings.uploads_dir)
+    assert list(uploads_dir.iterdir()) == []
+
+
+def test_chat_api_multi_turn_duplicate_and_concurrency_guard(client, monkeypatch):
+    from app.api.v1.ctb import routes_chat
+
+    # Disable live LLM/embedder from .env so test stays deterministic
+    client.app.state.ctx._llm = None
+    client.app.state.ctx._llm_attempted = True
+    client.app.state.ctx._embedder = None
+    client.app.state.ctx._embedder_attempted = True
+    client.app.state.ctx._judge = None
+    client.app.state.ctx._judge_attempted = True
+
+    s = client.post("/api/chat/sessions", json={"title": "Multi"}).json()["session"]
+    r1 = client.post(
+        "/api/chat",
+        json={"session_id": s["id"], "message": "Berapa laba bersih Januari 2026?"},
+    )
+    assert r1.status_code == 200
+    assert r1.json()["period"] == "2026-01"
+
+    r2 = client.post(
+        "/api/chat",
+        json={"session_id": s["id"], "message": "Kalau bahan bakunya berapa?"},
+    )
+    assert r2.status_code == 200
+    assert r2.json()["period"] == "2026-01"
+    assert r2.json()["facts"]["kategori"] == "Bahan Baku"
+
+    # Duplicate via chat preserves possible_duplicate despite require_confirmation=True
+    d1 = client.post(
+        "/api/chat",
+        json={
+            "session_id": s["id"],
+            "message": "beli kardus 95rb tanggal 15/01/2026",
+        },
+    )
+    assert d1.status_code == 200
+    assert d1.json()["entry"]["status"] == "draft"
+    d2 = client.post(
+        "/api/chat",
+        json={
+            "session_id": s["id"],
+            "message": "bayar kardus 95rb tanggal 15/01/2026",
+        },
+    )
+    assert d2.status_code == 200
+    assert d2.json()["entry"]["status"] == "possible_duplicate"
+
+    # Double-submit while same session is active returns 409
+    routes_chat._ACTIVE_SESSIONS.add(s["id"])
+    try:
+        dup_submit = client.post(
+            "/api/chat",
+            json={"session_id": s["id"], "message": "halo"},
+        )
+        assert dup_submit.status_code == 409
+    finally:
+        routes_chat._ACTIVE_SESSIONS.discard(s["id"])

@@ -301,3 +301,115 @@ def test_cari_fallback_to_vector_search_when_no_wiki(px, closed):
     assert out["intent"] == "cari"
     assert "answer" in out
     assert len(out.get("retrieved_context", [])) > 0
+
+
+def test_cari_rejects_out_of_range_citation_and_enforces_fallback_gates(px, closed):
+    from app.wiki import WikiPage
+
+    topic = WikiPage(
+        slug="sop-admin",
+        title="SOP Biaya Admin",
+        kind="topic",
+        body_markdown="Biaya admin bank dicatat ke Biaya Admin Bank.",
+        outgoing_links=[],
+        source_doc_ids=["doc_sop"],
+    )
+    idx = WikiPage(
+        slug="index",
+        title="Index",
+        kind="index",
+        body_markdown="[[sop-admin]]",
+        outgoing_links=["sop-admin"],
+    )
+    closed.save_wiki_state([idx.to_dict(), topic.to_dict()], [])
+
+    bad_cite_llm = FakeLlm(
+        reply=lambda m: (
+            '{"intent": "cari", "query_id": null, "params": {}}'
+            if "Pilah niat" in str(m[0]["content"])
+            else "Biaya admin bank dicatat sesuai SOP [1] dan [99]."
+        )
+    )
+    out_wiki = ask(
+        "biaya admin bank masuk kategori apa?",
+        px=px,
+        store=closed,
+        llm=bad_cite_llm,
+        today=TODAY,
+    )
+    assert "[99]" not in out_wiki["answer"]
+    assert "grounding_gate_fallback" in {i["code"] for i in out_wiki["issues"]}
+
+    # Legacy vector-search fallback must also enforce citation + number gates
+    closed.save_wiki_state([], [])
+    hallucinating_llm = FakeLlm(
+        reply=lambda m: (
+            '{"intent": "cari", "query_id": null, "params": {}}'
+            if "Pilah niat" in str(m[0]["content"])
+            else "Biaya admin bank Rp999.999.999 [1]."
+        )
+    )
+    out_vec = ask(
+        "biaya admin bank masuk kategori apa?",
+        px=px,
+        store=closed,
+        llm=hallucinating_llm,
+        embedder=HashingEmbedder(),
+        today=TODAY,
+    )
+    assert "999.999.999" not in out_vec["answer"]
+    assert "grounding_gate_fallback" in {i["code"] for i in out_vec["issues"]}
+
+
+def test_catat_preserves_possible_duplicate_when_confirmation_required(
+    px, closed, scripted_llm, tmp_path
+):
+    first = ask(
+        "beli kardus 85rb tanggal 15/01/2026",
+        px=px,
+        store=closed,
+        llm=scripted_llm,
+        require_confirmation=True,
+        today=TODAY,
+    )
+    assert first["entry"]["status"] == "draft"
+    second = ask(
+        "bayar kardus 85rb tanggal 16/01/2026",
+        px=px,
+        store=closed,
+        llm=scripted_llm,
+        require_confirmation=True,
+        today=TODAY,
+    )
+    assert second["entry"]["status"] == "possible_duplicate"
+    # Neither unconfirmed draft nor unconfirmed possible_duplicate enters closing automatically
+    out = run_closing(
+        "2026-01",
+        px=px,
+        store=closed,
+        llm=scripted_llm,
+        checkpointer=InMemorySaver(),
+        run_id="close-dup-guard",
+        packet_dir=str(tmp_path),
+        auto_accept_review=True,
+    )
+    assert not [t for t in out["transactions"] if t["description"].startswith("[chat]")]
+
+
+def test_classify_uses_fallback_period_and_category_keywords(px, closed):
+    out = ask(
+        "Kalau bahan bakunya berapa?",
+        px=px,
+        store=closed,
+        llm=None,
+        fallback_period="2026-01",
+        history=[
+            {"role": "user", "content": "Berapa laba bersih Januari 2026?"},
+            {"role": "assistant", "content": "Laba bersih Januari 2026 ..."},
+        ],
+        today=TODAY,
+    )
+    assert out["intent"] == "hitung"
+    assert out["query_id"] == "total_per_kategori"
+    assert out["period"] == "2026-01"
+    assert out["facts"]["kategori"] == "Bahan Baku"

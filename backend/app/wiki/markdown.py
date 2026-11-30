@@ -9,6 +9,8 @@ if TYPE_CHECKING:
     from .models import WikiPage
 
 _SLUG_CLEANUP = re.compile(r"[^a-z0-9]+")
+_CODE_FENCE_RE = re.compile(r"```.*?```", re.DOTALL)
+_INLINE_CODE_RE = re.compile(r"`[^`]+`")
 _WIKI_LINK_RE = re.compile(r"\[\[([^\]\|]+)(?:\|[^\]]+)?\]\]")
 _SOURCE_CITATION_RE = re.compile(
     r"(?<!\[)\[([a-zA-Z0-9_\-\.]+)(?:\s*\|\s*[^\]]+)?\](?!\])"
@@ -24,9 +26,10 @@ def slugify(text: str) -> str:
 
 def extract_wiki_links(text: str) -> list[str]:
     """Extract all [[target]] or [[target|label]] links as normalized slugs."""
+    cleaned = _INLINE_CODE_RE.sub("", _CODE_FENCE_RE.sub("", text))
     seen: set[str] = set()
     links: list[str] = []
-    for match in _WIKI_LINK_RE.finditer(text):
+    for match in _WIKI_LINK_RE.finditer(cleaned):
         target = match.group(1).strip()
         slug = slugify(target)
         if slug and slug not in seen:

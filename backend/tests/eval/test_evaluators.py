@@ -207,6 +207,17 @@ def test_verify_claims_with_llm():
     assert results[1][1] is False
 
 
+def test_verify_claims_with_llm_fails_closed_on_error():
+    class BrokenLlm:
+        model = "broken-llm"
+
+        def complete(self, messages: list[dict], **kwargs) -> LlmResult:
+            raise RuntimeError("API down")
+
+    results = verify_claims_with_llm(["Klaim A"], "Konteks", BrokenLlm())
+    assert results == [("Klaim A", False, "llm_judge_unavailable")]
+
+
 def test_evaluate_faithfulness_empty_claims():
     report = evaluate_faithfulness([])
     assert report.score == 1.0

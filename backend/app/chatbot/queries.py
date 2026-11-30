@@ -30,7 +30,10 @@ def resolve_category(text: str | None) -> str | None:
 
 def closing_for(store: IngestStore, period: str | None) -> dict | None:
     ensure_schema(store)
-    return latest_closing(store, period)
+    closing = latest_closing(store, period)
+    if closing is not None and not closing.get("invariants_passed"):
+        return None
+    return closing
 
 
 def run_query(

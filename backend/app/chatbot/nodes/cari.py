@@ -26,6 +26,73 @@ PROMPT = (
 CITATION_RE = re.compile(r"\[(\d+)\]")
 
 
+def _generate_grounded_answer(
+    ctx: ChatContext,
+    question: str,
+    context: str,
+    num_citations: int,
+) -> tuple[str | None, list[Issue]]:
+    """Generate a grounded LLM answer enforced by Citation Gate and Number Gate."""
+    issues: list[Issue] = []
+    if ctx.llm is None:
+        return None, issues
+
+    feedback = ""
+    for _ in range(2):
+        try:
+            text = (
+                traced_complete(
+                    ctx.px,
+                    "rag_answer",
+                    ctx.llm,
+                    [
+                        {
+                            "role": "user",
+                            "content": PROMPT.format(question=question, context=context)
+                            + feedback,
+                        }
+                    ],
+                    max_tokens=4000,
+                ).text.strip()
+                or None
+            )
+        except Exception as error:
+            issues.append(Issue(doc_id=None, code="llm_error", message=f"rag: {error}"))
+            return None, issues
+
+        if not text:
+            return None, issues
+
+        cited_numbers = [int(m) for m in CITATION_RE.findall(text)]
+        valid_citations = bool(cited_numbers) and all(
+            1 <= n <= num_citations for n in cited_numbers
+        )
+        bad_numbers = unsupported_numbers(text, {"context": context})
+
+        if valid_citations and not bad_numbers:
+            return text, issues
+
+        reasons = []
+        if not valid_citations:
+            reasons.append(
+                f"Sertakan hanya nomor kutipan yang valid (1..{num_citations}) seperti [1] di akhir kalimat"
+            )
+        if bad_numbers:
+            reasons.append(
+                f"Jangan gunakan angka berikut yang tidak ada di teks rujukan: {', '.join(bad_numbers)}"
+            )
+        feedback = f"\n\nPerbaikan: {'; '.join(reasons)}."
+
+    issues.append(
+        Issue(
+            doc_id=None,
+            code="grounding_gate_fallback",
+            message="answer failed citation or number gate, fell back to excerpt",
+        )
+    )
+    return None, issues
+
+
 def search(
     store, embedder, question: str, k: int = TOP_K
 ) -> tuple[list[tuple[float, dict]], str | None]:
@@ -127,67 +194,9 @@ def cari(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
             for i, p in enumerate(wiki_pages, start=1)
         )
 
-        issues: list[Issue] = []
-        answer = None
-
-        if ctx.llm is not None:
-            feedback = ""
-            for _ in range(2):
-                try:
-                    text = (
-                        traced_complete(
-                            ctx.px,
-                            "rag_answer",
-                            ctx.llm,
-                            [
-                                {
-                                    "role": "user",
-                                    "content": PROMPT.format(
-                                        question=state["message"], context=context
-                                    )
-                                    + feedback,
-                                }
-                            ],
-                            max_tokens=4000,
-                        ).text.strip()
-                        or None
-                    )
-                except Exception as error:
-                    issues.append(
-                        Issue(doc_id=None, code="llm_error", message=f"rag: {error}")
-                    )
-                    break
-
-                if not text:
-                    break
-
-                cited_numbers = [int(m) for m in CITATION_RE.findall(text)]
-                valid_citations = any(1 <= n <= len(citations) for n in cited_numbers)
-                bad_numbers = unsupported_numbers(text, {"context": context})
-
-                if valid_citations and not bad_numbers:
-                    answer = text
-                    break
-
-                reasons = []
-                if not valid_citations:
-                    reasons.append(
-                        "Sertakan nomor kutipan seperti [1] di akhir kalimat"
-                    )
-                if bad_numbers:
-                    reasons.append(
-                        f"Jangan gunakan angka berikut yang tidak ada di teks rujukan: {', '.join(bad_numbers)}"
-                    )
-                feedback = f"\n\nPerbaikan: {'; '.join(reasons)}."
-
-            if answer is None and not issues:
-                issues.append(
-                    Issue(
-                        doc_id=None,
-                        code="grounding_gate_fallback",
-                        message="answer failed citation or number gate, fell back to excerpt",
-                    )
-                )
+        answer, issues = _generate_grounded_answer(
+            ctx, state["message"], context, len(citations)
+        )
 
         if answer is None:
             best = wiki_pages[0]
@@ -328,29 +337,9 @@ def cari(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
         f"[{i}] {c['title']} / {c['section'] or '-'}\n{c['text']}"
         for i, (_, c) in enumerate(hits, start=1)
     )
-    issues: list[Issue] = []
-    answer = None
-    if ctx.llm is not None:
-        try:
-            answer = (
-                traced_complete(
-                    ctx.px,
-                    "rag_answer",
-                    ctx.llm,
-                    [
-                        {
-                            "role": "user",
-                            "content": PROMPT.format(
-                                question=state["message"], context=context
-                            ),
-                        }
-                    ],
-                    max_tokens=4000,
-                ).text.strip()
-                or None
-            )
-        except Exception as error:
-            issues.append(Issue(doc_id=None, code="llm_error", message=f"rag: {error}"))
+    answer, issues = _generate_grounded_answer(
+        ctx, state["message"], context, len(citations)
+    )
     if answer is None:
         _, best = hits[0]
         text_body = best["text"].strip()
