@@ -17,9 +17,7 @@ def _cookie_params() -> dict:
 
     is_prod = g6_settings.environment.lower() in ("production", "prod", "staging")
     secure = (
-        g6_settings.cookie_secure
-        if g6_settings.cookie_secure is not None
-        else is_prod
+        g6_settings.cookie_secure if g6_settings.cookie_secure is not None else is_prod
     )
     samesite = (
         g6_settings.cookie_samesite

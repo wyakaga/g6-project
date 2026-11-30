@@ -150,9 +150,11 @@ def catat(state: ChatState, runtime: Runtime[ChatContext]) -> dict:
         "description": str(fields["keterangan"])[:200],
         "category": category,
         "confidence": confidence,
-        "status": "draft"
-        if ctx.require_confirmation
-        else ("possible_duplicate" if duplicates else "pending"),
+        "status": (
+            "possible_duplicate"
+            if duplicates
+            else ("draft" if ctx.require_confirmation else "pending")
+        ),
     }
     with ctx.store.lock, ctx.store.connection:
         values = (

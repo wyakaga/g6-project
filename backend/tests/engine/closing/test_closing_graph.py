@@ -163,3 +163,43 @@ def test_empty_period(px, ingested, tmp_path):
         auto_accept_review=True,
     )
     assert "period_empty" in {i["code"] for i in out["issues"]}
+
+
+def test_failed_invariants_block_workbook_and_active_queries(
+    px, ingested, scripted_llm, tmp_path
+):
+    from app.api.v1.ctb.services import closings_list, monthly_series
+    from app.chatbot.queries import closing_for, run_query
+    from app.closing.runner import pending_review
+
+    # Corrupt statement summary closing balance so saldo invariant fails
+    with ingested.lock, ingested.connection:
+        ingested.connection.execute(
+            "UPDATE statement_summaries SET closing_balance = closing_balance + 999999"
+        )
+
+    packets = tmp_path / "packets_fail"
+    paused = run_closing(
+        "2026-01",
+        px=px,
+        store=ingested,
+        llm=scripted_llm,
+        checkpointer=InMemorySaver(),
+        run_id="close-fail-1",
+        packet_dir=str(packets),
+        auto_accept_review=True,
+    )
+    assert not pending_review(paused)
+    assert not all(i["passed"] for i in paused["invariants"])
+    assert (packets / "close-fail-1" / "packet.json").exists()
+    assert not (packets / "close-fail-1" / "laporan_2026-01.xlsx").exists()
+
+    # Audit history retains failed run, but active dashboard/chatbot/chart queries block it
+    history = closings_list(ingested)
+    assert any(
+        r["run_id"] == "close-fail-1" and r["status"] == "failed" for r in history
+    )
+    assert latest_closing(ingested, "2026-01") is None
+    assert closing_for(ingested, "2026-01") is None
+    assert monthly_series(ingested) == []
+    assert "error" in run_query(ingested, "laba_rugi", {}, "2026-01")

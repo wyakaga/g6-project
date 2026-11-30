@@ -507,3 +507,87 @@ def test_search_wiki_with_llm_navigation(tmp_path: Path):
     assert slugs[0] == "sop-b"
     assert slugs[1] == "sop-a"
     store.close()
+
+
+def test_extract_wiki_links_ignores_code_spans():
+    text = (
+        "Gunakan format `[[slug|Judul]]` atau:\n"
+        "```md\n[[contoh-kode|Contoh]]\n```\n"
+        "Lihat [[topik-nyata|Topik Nyata]]."
+    )
+    assert extract_wiki_links(text) == ["topik-nyata"]
+
+
+def test_compile_wiki_incremental_passes_lint_without_broken_index_link():
+    docs = [
+        {
+            "doc_id": "doc_sop_1",
+            "title": "SOP Kas Operasional",
+            "markdown": "# SOP Kas Operasional\n\n## Tujuan\nMengatur pengeluaran kas harian.\n\n## Prosedur\nWajib lampirkan nota asli.",
+            "file_hash": "h1",
+            "page_count": 1,
+        }
+    ]
+    res = compile_wiki_incremental(
+        documents=docs,
+        existing_pages=[],
+        existing_sources=[],
+        force=False,
+    )
+    assert len(res.pages) >= 4
+    report = lint_wiki(res.pages)
+    assert report.ok is True
+    assert not any(f.code == "broken_link" for f in report.findings)
+
+
+def test_wiki_llm_calls_emit_spans_when_px_provided(tmp_path: Path):
+    from app.llm.client import LlmResult
+    from app.observability.tracing import Phoenix
+
+    class FakeLlm:
+        model = "fake-deepseek"
+
+        def complete(self, messages: list[dict], **kwargs) -> LlmResult:
+            prompt = str(messages[0]["content"])
+            text = (
+                "TIDAK ADA KONTRADIKSI" if "kontradiksi" in prompt.lower() else "sop-a"
+            )
+            return LlmResult(text=text, model=self.model, tokens_in=12, tokens_out=4)
+
+    spans_db = tmp_path / "spans.db"
+    px = Phoenix(endpoint="", spans_path=str(spans_db))
+    store = IngestStore(tmp_path / "traced_wiki.db")
+    ensure_schema(store)
+
+    p_a = WikiPage(
+        slug="sop-a",
+        title="SOP A",
+        kind="topic",
+        body_markdown="Detail SOP A [doc-1]",
+        source_doc_ids=["doc-1"],
+    )
+    p_b = WikiPage(
+        slug="sop-b",
+        title="SOP B",
+        kind="topic",
+        body_markdown="Detail SOP B [doc-2]",
+        source_doc_ids=["doc-2"],
+    )
+    idx = WikiPage(
+        slug="index",
+        title="Index",
+        kind="index",
+        body_markdown="[[sop-a]] [[sop-b]]",
+        outgoing_links=["sop-a", "sop-b"],
+    )
+    store.save_wiki_state([p.to_dict() for p in [idx, p_a, p_b]], [])
+
+    with px.run("chat_wiki_trace", name="chat", flow="chat"):
+        search_wiki(store, "pertanyaan", llm=FakeLlm(), px=px)
+        lint_wiki([idx, p_a, p_b], llm=FakeLlm(), px=px)
+    px.shutdown()
+
+    with sqlite3.connect(spans_db) as con:
+        names = {r[0] for r in con.execute("SELECT name FROM spans").fetchall()}
+    assert {"wiki_navigate", "wiki_contradiction"} <= names
+    store.close()

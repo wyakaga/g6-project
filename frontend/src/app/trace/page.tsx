@@ -96,11 +96,11 @@ function SpanDetail({ span }: { span: Span }) {
   return (
     <div className="space-y-3 bg-surface-subtle/60 px-4 py-3 text-xs">
       <div className="flex flex-wrap items-center gap-3 text-[11px] text-text-secondary">
-        <span className="font-mono">{span.span_id}</span>
+        <span className="tabular-nums">{span.span_id}</span>
         <span>trace {span.trace_id}</span>
         <SourceBadge source={span.source} />
         {typeof span.attributes["llm.model_name"] === "string" ? (
-          <span className="font-mono">{String(span.attributes["llm.model_name"])}</span>
+          <span className="font-medium text-ink">{String(span.attributes["llm.model_name"])}</span>
         ) : null}
         {span.attributes["ctb.cache_hit"] ? (
           <span className="text-amber-text">cache hit</span>
@@ -116,7 +116,7 @@ function SpanDetail({ span }: { span: Span }) {
           <p className="mb-1 text-[11px] font-medium text-text-secondary">
             {message.role}
           </p>
-          <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-control border border-border bg-canvas p-2 font-mono text-[11px] text-ink">
+          <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-control border border-border bg-canvas p-2 font-sans text-[11px] text-ink">
             {message.content}
           </pre>
         </div>
@@ -124,7 +124,7 @@ function SpanDetail({ span }: { span: Span }) {
       {output ? (
         <div>
           <p className="mb-1 text-[11px] font-medium text-text-secondary">output</p>
-          <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-control border border-border bg-canvas p-2 font-mono text-[11px] text-ink">
+          <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-control border border-border bg-canvas p-2 font-sans text-[11px] text-ink">
             {output}
           </pre>
         </div>
@@ -257,7 +257,7 @@ export default function TracePage() {
           <div className="text-[11px] text-text-secondary md:col-span-4">
             {costSourceLabel(totals.cost_source)}
             {Object.entries(totals.cost_by_model ?? {}).map(([model, cost]) => (
-              <span key={model} className="ml-3 font-mono">
+              <span key={model} className="ml-3 tabular-nums">
                 {model} ${cost.toFixed(4)}
               </span>
             ))}

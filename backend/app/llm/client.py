@@ -243,8 +243,7 @@ def traced_complete(
         span.set_attribute("ctb.truncated", result.truncated)
         span.set_attribute(
             "ctb.cache_hit",
-            result.cache_hit
-            or (result.tokens_in == 0 and result.tokens_out == 0),
+            result.cache_hit or (result.tokens_in == 0 and result.tokens_out == 0),
         )
         span.set_attribute("llm.token_count.prompt", result.tokens_in)
         span.set_attribute(

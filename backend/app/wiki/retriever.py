@@ -3,6 +3,8 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Any
 
+from app.llm.client import traced_complete
+
 from .markdown import slugify
 from .models import WikiPage
 
@@ -93,7 +95,11 @@ def search_wiki(
                 "Jawab HANYA daftar slug yang dipisahkan koma (contoh: rekonsiliasi-bank, pengeluaran-kas)."
             )
             messages = [{"role": "user", "content": prompt}]
-            res = llm.complete(messages, max_tokens=100)
+            res = (
+                traced_complete(px, "wiki_navigate", llm, messages, max_tokens=100)
+                if px is not None
+                else llm.complete(messages, max_tokens=100)
+            )
             resp = res.text.strip()
             candidates = [slugify(s.strip()) for s in resp.split(",") if s.strip()]
             valid = [s for s in candidates if s in topic_by_slug]

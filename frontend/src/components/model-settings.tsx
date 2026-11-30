@@ -184,8 +184,8 @@ function RolePanel({
             ))}
           </datalist>
           <p className="mt-1 text-[11px] text-text-secondary">
-            Sekarang: <span className="font-mono">{data.model}</span>. Kosongkan untuk pakai
-            default .env (<span className="font-mono">{data.defaults.model}</span>).
+            Sekarang: <span className="font-medium text-ink">{data.model}</span>. Kosongkan untuk pakai
+            default .env (<span className="font-medium text-ink">{data.defaults.model}</span>).
           </p>
         </div>
 
@@ -244,7 +244,7 @@ function RolePanel({
             <div className="space-y-0.5">
               <div className="font-medium text-ink">
                 {test.ok ? "Terhubung" : "Gagal terhubung"} ·{" "}
-                <span className="font-mono">{test.model}</span> · {test.latency_ms} ms
+                <span className="font-medium">{test.model}</span> · {test.latency_ms} ms
               </div>
               <div className="break-all text-text-secondary">{test.detail}</div>
             </div>

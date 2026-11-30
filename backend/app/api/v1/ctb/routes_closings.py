@@ -37,7 +37,13 @@ def list_closings(ctx: AppContext = Depends(get_ctx)) -> dict:
 
 
 @router.post("")
-def create_closing(body: ClosingBody, ctx: AppContext = Depends(get_ctx)) -> dict:
+def create_closing(
+    body: ClosingBody,
+    role_name: str = Depends(role),
+    ctx: AppContext = Depends(get_ctx),
+) -> dict:
+    if body.auto_accept:
+        require_reviewer(role_name)
     if not PERIOD.match(body.period):
         raise HTTPException(status_code=400, detail="period harus berbentuk YYYY-MM")
     active = ctx.jobs.active_for("closing", "period", body.period)

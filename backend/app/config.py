@@ -240,7 +240,7 @@ class Settings(BaseSettings):
         for suffix in ("+asyncpg", "+psycopg", "+psycopg2"):
             url = url.replace(suffix, "")
         if url.startswith("postgres://"):
-            url = "postgresql://" + url[len("postgres://"):]
+            url = "postgresql://" + url[len("postgres://") :]
         return url
 
 

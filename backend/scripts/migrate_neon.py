@@ -39,14 +39,32 @@ def sanitize_neon_url(raw_url: str) -> tuple[str, str]:
         query_params["sslmode"] = ["require"]
 
     sync_query = urlencode(query_params, doseq=True)
-    sync_url = urlunparse((sync_scheme, parsed.netloc, parsed.path, parsed.params, sync_query, parsed.fragment))
+    sync_url = urlunparse(
+        (
+            sync_scheme,
+            parsed.netloc,
+            parsed.path,
+            parsed.params,
+            sync_query,
+            parsed.fragment,
+        )
+    )
 
     # Base async URL for asyncpg / alembic (without sslmode parameter to avoid asyncpg TypeError)
     async_params = dict(query_params)
     async_params.pop("sslmode", None)
     async_params.pop("channel_binding", None)
     async_query = urlencode(async_params, doseq=True)
-    async_url = urlunparse(("postgresql+asyncpg", parsed.netloc, parsed.path, parsed.params, async_query, parsed.fragment))
+    async_url = urlunparse(
+        (
+            "postgresql+asyncpg",
+            parsed.netloc,
+            parsed.path,
+            parsed.params,
+            async_query,
+            parsed.fragment,
+        )
+    )
 
     return sync_url, async_url
 
@@ -56,11 +74,13 @@ def main() -> int:
     if len(sys.argv) > 1:
         raw_url = sys.argv[1]
     else:
-        raw_url = os.environ.get("NEON_DATABASE_URL") or os.environ.get("DATABASE_URL") or ""
+        raw_url = (
+            os.environ.get("NEON_DATABASE_URL") or os.environ.get("DATABASE_URL") or ""
+        )
 
     if not raw_url:
         print("[ERROR] Database URL tidak ditemukan!")
-        print("Gunakan: python backend/scripts/migrate_neon.py \"<NEON_DATABASE_URL>\"")
+        print('Gunakan: python backend/scripts/migrate_neon.py "<NEON_DATABASE_URL>"')
         print("Atau set environment variable NEON_DATABASE_URL.")
         return 1
 
@@ -81,12 +101,16 @@ def main() -> int:
         with psycopg.connect(sync_url, autocommit=True) as conn:
             with conn.cursor() as cur:
                 cur.execute("CREATE EXTENSION IF NOT EXISTS vector;")
-                cur.execute("SELECT extname, extversion FROM pg_extension WHERE extname = 'vector';")
+                cur.execute(
+                    "SELECT extname, extversion FROM pg_extension WHERE extname = 'vector';"
+                )
                 row = cur.fetchone()
                 if row:
                     print(f"  [OK] Ekstensi pgvector aktif (versi: {row[1]})")
                 else:
-                    print("  [WARN] Ekstensi vector dibuat tetapi belum terdeteksi di pg_extension.")
+                    print(
+                        "  [WARN] Ekstensi vector dibuat tetapi belum terdeteksi di pg_extension."
+                    )
     except Exception as exc:
         print(f"  [FAILED] Gagal menghubungkan ke database Neon: {exc}")
         return 1
@@ -164,7 +188,9 @@ def main() -> int:
         if missing:
             print(f"  [WARN] Tabel berikut belum ditemukan: {missing}")
         else:
-            print("  [OK] Semua 25 tabel schema engine & aplikasi lengkap terverifikasi!")
+            print(
+                "  [OK] Semua 25 tabel schema engine & aplikasi lengkap terverifikasi!"
+            )
 
     except Exception as exc:
         print(f"  [FAILED] Gagal memverifikasi tabel: {exc}")

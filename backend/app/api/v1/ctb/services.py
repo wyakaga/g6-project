@@ -85,7 +85,6 @@ def ledger_periods(store: IngestStore) -> list[str]:
     return sorted(found, reverse=True)
 
 
-
 def document_graph(store: IngestStore) -> dict:
     """Build a document relationship graph.
 
@@ -146,7 +145,8 @@ def document_graph(store: IngestStore) -> dict:
         from app.rag.embedder import cosine, from_blob
 
         for row in rows(
-            store, "SELECT doc_id, embedding FROM policy_chunks WHERE embedding IS NOT NULL"
+            store,
+            "SELECT doc_id, embedding FROM policy_chunks WHERE embedding IS NOT NULL",
         ):
             vector = from_blob(row["embedding"])
             doc_id = row["doc_id"]
@@ -203,7 +203,9 @@ def document_graph(store: IngestStore) -> dict:
     # so SOP documents that reference each other show up as a "wiki" relationship.
     page_docs: dict[str, set[str]] = {}
     try:
-        wiki_rows = rows(store, "SELECT slug, source_doc_ids, outbound_links FROM wiki_pages")
+        wiki_rows = rows(
+            store, "SELECT slug, source_doc_ids, outbound_links FROM wiki_pages"
+        )
     except Exception:  # noqa: BLE001
         wiki_rows = []
     for row in wiki_rows:
@@ -237,7 +239,6 @@ def document_graph(store: IngestStore) -> dict:
         "edges": list(edges.values()),
         "stats": {"nodes": len(nodes), "edges": len(edges), "by_kind": by_kind},
     }
-
 
 
 def eval_latest(store: IngestStore, settings: Settings) -> dict:
@@ -456,7 +457,9 @@ def span_totals(spans: list[dict], settings: Settings) -> dict:
     duration = max((s["duration_ms"] for s in (roots or spans)), default=None)
     cost, source, by_model = llm_cost(llm, settings)
     cache_hits = sum(
-        1 for s in llm if s["attributes"].get("ctb.cache_hit") in (True, "True", "true", 1)
+        1
+        for s in llm
+        if s["attributes"].get("ctb.cache_hit") in (True, "True", "true", 1)
     )
     return {
         "duration_ms": duration,
@@ -605,7 +608,9 @@ def frequent_questions(store: IngestStore, limit: int = 10) -> dict:
             continue
         counts[key] = counts.get(key, 0) + 1
         labels.setdefault(key, text)
-    ordered = sorted(counts.items(), key=lambda item: (-item[1], labels[item[0]].lower()))
+    ordered = sorted(
+        counts.items(), key=lambda item: (-item[1], labels[item[0]].lower())
+    )
     return {
         "total": total,
         "unique": len(counts),
@@ -646,7 +651,9 @@ def observability_summary(
 
     durations = [float(span.get("duration_ms") or 0) for span in llm]
     errors = [
-        span for span in spans if str(span.get("status") or "").lower() in ("error", "failed")
+        span
+        for span in spans
+        if str(span.get("status") or "").lower() in ("error", "failed")
     ]
     cache_hits = sum(
         1
@@ -725,7 +732,9 @@ def observability_summary(
         ],
         "cache_hits": cache_hits,
         "cache_hit_rate": round(cache_hits / len(llm), 4) if llm else None,
-        "models": sorted(models.values(), key=lambda item: (-item["calls"], item["model"])),
+        "models": sorted(
+            models.values(), key=lambda item: (-item["calls"], item["model"])
+        ),
         "daily": list(daily.values()),
         "questions": frequent_questions(store),
     }
@@ -850,7 +859,8 @@ def monthly_series(store: IngestStore, limit: int = 6) -> list[dict]:
     """
     found = rows(
         store,
-        "SELECT period, pnl, net_profit FROM closings ORDER BY period DESC, finished_at DESC",
+        "SELECT period, pnl, net_profit FROM closings "
+        "WHERE invariants_passed = 1 ORDER BY period DESC, finished_at DESC",
     )
     seen: set[str] = set()
     points: list[dict] = []

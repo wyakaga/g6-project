@@ -153,7 +153,7 @@ def load_period(store: IngestStore, period: str) -> dict:
         for r in rows(
             store,
             "SELECT * FROM chat_entries WHERE date LIKE ? "
-            "AND status IN ('pending', 'possible_duplicate', 'confirmed')",
+            "AND status IN ('pending', 'confirmed')",
             (like,),
         )
     ]
@@ -511,18 +511,23 @@ def delete_settings(store: IngestStore, keys: list[str]) -> None:
         )
 
 
-def latest_closing(store: IngestStore, period: str | None = None) -> dict | None:
+def latest_closing(
+    store: IngestStore, period: str | None = None, *, include_failed: bool = False
+) -> dict | None:
     ensure_schema(store)
+    gate = "" if include_failed else "invariants_passed = 1"
     if period:
+        where = f"period = ? AND {gate}" if gate else "period = ?"
         found = rows(
             store,
-            "SELECT * FROM closings WHERE period = ? ORDER BY finished_at DESC LIMIT 1",
+            f"SELECT * FROM closings WHERE {where} ORDER BY finished_at DESC LIMIT 1",
             (period,),
         )
     else:
+        where = f"WHERE {gate}" if gate else ""
         found = rows(
             store,
-            "SELECT * FROM closings ORDER BY period DESC, finished_at DESC LIMIT 1",
+            f"SELECT * FROM closings {where} ORDER BY period DESC, finished_at DESC LIMIT 1",
         )
     return found[0] if found else None
 

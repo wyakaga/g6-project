@@ -155,7 +155,7 @@ export default function ObservabilityPage() {
                   >
                     <span className="font-medium text-rust-text">
                       {span.name ?? "—"}
-                      <span className="ml-2 font-mono text-[10px] text-text-secondary">
+                      <span className="ml-2 tabular-nums text-[10px] text-text-secondary">
                         {span.kind ?? ""} · {span.run_id ?? "tanpa run"}
                       </span>
                     </span>

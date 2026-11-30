@@ -27,6 +27,8 @@ class RetrievedContext(TypedDict):
 class ChatState(TypedDict):
     message: str
     period: NotRequired[str | None]
+    fallback_period: NotRequired[str | None]
+    history: NotRequired[list[dict]]
     intent: NotRequired[Intent]
     query_id: NotRequired[str | None]
     params: NotRequired[dict]
